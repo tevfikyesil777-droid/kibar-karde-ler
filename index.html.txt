@@ -1,0 +1,2803 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VARDİYA VE MESAİ İZİN TAKİBİ (KİBAR KARDEŞLER)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    html {
+      scroll-behavior: smooth;
+    }
+    .tab-panel {
+      display: none;
+    }
+    .tab-panel.is-active {
+      display: block;
+    }
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f8fafc;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    .grid-input {
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+    }
+    .grid-input:focus {
+      outline: none;
+      background-color: #ffffff;
+      border-color: #0284c7;
+      box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.18);
+    }
+  </style>
+  <script>
+    (function () {
+      var STORAGE_KEY = 'kibar_vardiya_mesai_v1';
+
+      // Türkçe karakterleri ASCII'ye çevirerek sekme anahtarını normalize eder
+      function normalizeTabKey(tabKey) {
+        var raw = String(tabKey || '')
+          .trim()
+          .toLocaleLowerCase('tr-TR')
+          .replace(/İ/g, 'i')
+          .replace(/ı/g, 'i')
+          .replace(/ş/g, 's')
+          .replace(/ğ/g, 'g')
+          .replace(/ü/g, 'u')
+          .replace(/ö/g, 'o')
+          .replace(/ç/g, 'c')
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '');
+
+        if (raw === 'payroll' || raw === 'maas' || raw === 'maaslar') return 'payroll';
+        if (raw === 'ege-kimya' || raw === 'ege' || raw === 'egekimya') return 'ege-kimya';
+        if (raw === 'egesil' || raw === 'ege-sil') return 'egesil';
+        return 'shift';
+      }
+
+      window.normalizeTabKey = normalizeTabKey;
+      window.__pendingTabKey = null;
+
+      // Çakışmasız sekme değiştirici: CSS sınıfı ve inline display birlikte güncellenir
+      window.switchAppTab = function (tabKey) {
+        var normalized = normalizeTabKey(tabKey);
+        var viewMap = {
+          'shift': 'view-shift',
+          'payroll': 'view-payroll',
+          'ege-kimya': 'view-ege-kimya',
+          'egesil': 'view-egesil',
+        };
+        var btnMap = {
+          'shift': 'tab-btn-shift',
+          'payroll': 'tab-btn-payroll',
+          'ege-kimya': 'tab-btn-ege-kimya',
+          'egesil': 'tab-btn-egesil',
+        };
+        var labelMap = {
+          'shift': 'Aktif Görünüm: Vardiya / Mesai / İzin Takibi',
+          'payroll': 'Aktif Görünüm: Maaşlar',
+          'ege-kimya': 'Aktif Görünüm: EGE KİMYA (25 → 25)',
+          'egesil': 'Aktif Görünüm: EGESİL (25 → 25)',
+        };
+
+        var keys = ['shift', 'payroll', 'ege-kimya', 'egesil'];
+        for (var i = 0; i < keys.length; i++) {
+          var k = keys[i];
+          var isTarget = k === normalized;
+          var panel = document.getElementById(viewMap[k]);
+          var btn = document.getElementById(btnMap[k]);
+
+          if (panel) {
+            panel.classList.toggle('is-active', isTarget);
+            panel.style.display = isTarget ? 'block' : 'none';
+          }
+          if (btn) {
+            btn.setAttribute('aria-selected', isTarget ? 'true' : 'false');
+            btn.className = isTarget
+              ? 'px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-white text-[#0F172A] border border-[#E2E8F0] shadow-sm transition cursor-pointer'
+              : 'px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold text-[#475569] hover:text-[#0F172A] border border-transparent transition cursor-pointer';
+          }
+        }
+
+        var hint = document.getElementById('active-tab-hint');
+        if (hint) hint.textContent = labelMap[normalized];
+
+        window.__pendingTabKey = normalized;
+
+        try {
+          if (window.__appState && typeof window.__appState === 'object') {
+            window.__appState.activeTab = normalized;
+          }
+          var existingRaw = localStorage.getItem(STORAGE_KEY);
+          if (existingRaw) {
+            var parsed = JSON.parse(existingRaw);
+            if (parsed && typeof parsed === 'object') {
+              parsed.activeTab = normalized;
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+            }
+          }
+        } catch (storageErr) {
+          console.warn('Sekme tercihi kaydedilemedi:', storageErr);
+        }
+
+        try {
+          if (typeof window.renderActiveTab === 'function') {
+            window.renderActiveTab(normalized);
+          } else if (typeof window.__onAppTabSwitched === 'function') {
+            window.__onAppTabSwitched(normalized);
+          }
+        } catch (renderErr) {
+          console.error('Sekme render hatası:', renderErr);
+        }
+
+        return false;
+      };
+    })();
+  </script>
+</head>
+<body class="min-h-screen bg-[#F8FAFC] text-[#0F172A] antialiased">
+
+  <!-- Bildirim ve Uyarı Alanı -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0 pointer-events-none"></div>
+
+  <!-- Üst Başlık ve Ay Seçici -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[#E2E8F0]">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div>
+        <h1 class="text-xl sm:text-2xl font-bold text-[#0F172A] tracking-tight">
+          VARDİYA VE MESAİ İZİN TAKİBİ (KİBAR KARDEŞLER)
+        </h1>
+        <p class="text-xs sm:text-sm text-[#475569] mt-0.5">
+          12 Kişilik Ekip • 1–8 Saat Mesai • Pazar Mesaisi • 1–30 Gün İzin • Aylık Kayıt &amp; Maaş Bordrosu
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <div class="flex items-center gap-2 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl px-3 py-2">
+          <label for="month-picker" class="text-xs font-semibold text-[#475569] whitespace-nowrap">Aktif Ay:</label>
+          <input type="month" id="month-picker" class="bg-transparent text-sm font-semibold text-[#0F172A] focus:outline-none" />
+        </div>
+
+        <span id="header-status-summary" class="px-3 py-2 rounded-xl bg-sky-50 border border-sky-200 text-xs font-semibold text-sky-700">
+          -
+        </span>
+
+        <a href="#disa-aktarma-bolumu" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white hover:bg-slate-50 text-[#0F172A] border border-[#E2E8F0] transition">
+          Excel / CSV
+        </a>
+      </div>
+    </div>
+
+    <!-- Üst Gezinme Sekme Çubuğu -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-3 flex flex-wrap items-center justify-between gap-3">
+      <div role="tablist" aria-label="Ana sekmeler" class="inline-flex flex-wrap rounded-xl bg-[#F8FAFC] p-1 border border-[#E2E8F0] gap-1">
+        <button
+          type="button"
+          id="tab-btn-shift"
+          data-tab-target="shift"
+          onclick="return window.switchAppTab('shift');"
+          aria-selected="true"
+          class="px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-white text-[#0F172A] border border-[#E2E8F0] shadow-sm transition cursor-pointer"
+        >
+          Vardiya / Mesai / İzin Takibi
+        </button>
+        <button
+          type="button"
+          id="tab-btn-payroll"
+          data-tab-target="payroll"
+          onclick="return window.switchAppTab('payroll');"
+          aria-selected="false"
+          class="px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold text-[#475569] hover:text-[#0F172A] border border-transparent transition cursor-pointer"
+        >
+          Maaşlar
+        </button>
+        <button
+          type="button"
+          id="tab-btn-ege-kimya"
+          data-tab-target="ege-kimya"
+          onclick="return window.switchAppTab('ege-kimya');"
+          aria-selected="false"
+          class="px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold text-[#475569] hover:text-[#0F172A] border border-transparent transition cursor-pointer"
+        >
+          EGE KİMYA
+        </button>
+        <button
+          type="button"
+          id="tab-btn-egesil"
+          data-tab-target="egesil"
+          onclick="return window.switchAppTab('egesil');"
+          aria-selected="false"
+          class="px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold text-[#475569] hover:text-[#0F172A] border border-transparent transition cursor-pointer"
+        >
+          EGESİL
+        </button>
+      </div>
+
+      <span id="active-tab-hint" class="text-xs font-medium text-[#475569]">
+        Aktif Görünüm: Vardiya / Mesai / İzin Takibi
+      </span>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+
+    <!-- ========================================================= -->
+    <!-- SEKME 1: VARDİYA / MESAİ / İZİN TAKİBİ                    -->
+    <!-- ========================================================= -->
+    <div id="view-shift" class="tab-panel is-active space-y-6">
+      <section aria-label="Aylık Özet Göstergeleri" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl p-5 border border-[#E2E8F0]">
+          <span class="text-xs font-semibold uppercase tracking-wider text-[#475569]">Toplam Mesai</span>
+          <div class="mt-2 flex items-baseline justify-between gap-2">
+            <span id="kpi-total-hours" class="text-2xl sm:text-3xl font-bold text-[#0F172A]">0 Saat</span>
+            <span id="kpi-overtime-count" class="text-xs font-medium text-[#475569]">0 kayıt</span>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-[#E2E8F0]">
+          <span class="text-xs font-semibold uppercase tracking-wider text-[#475569]">Normal Mesai</span>
+          <div class="mt-2 flex items-baseline justify-between gap-2">
+            <span id="kpi-normal-hours" class="text-2xl sm:text-3xl font-bold text-emerald-600">0 Saat</span>
+            <span class="text-xs font-medium text-[#475569]">Standart günler</span>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-[#E2E8F0]">
+          <span class="text-xs font-semibold uppercase tracking-wider text-[#475569]">Pazar Mesaisi</span>
+          <div class="mt-2 flex items-baseline justify-between gap-2">
+            <span id="kpi-sunday-hours" class="text-2xl sm:text-3xl font-bold text-amber-600">0 Saat</span>
+            <span class="text-xs font-medium text-[#475569]">Pazar günü</span>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-[#E2E8F0]">
+          <span class="text-xs font-semibold uppercase tracking-wider text-[#475569]">Toplam İzin Günü</span>
+          <div class="mt-2 flex items-baseline justify-between gap-2">
+            <span id="kpi-leave-days" class="text-2xl sm:text-3xl font-bold text-sky-600">0 Gün</span>
+            <span id="kpi-selected-day-leave" class="text-xs font-medium text-[#475569]">Seçili gün: 0 izinli</span>
+          </div>
+        </div>
+      </section>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <section class="lg:col-span-7 bg-white rounded-2xl p-5 sm:p-6 border border-[#E2E8F0] space-y-6">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
+            <div>
+              <h2 class="text-lg font-bold text-[#0F172A]">12 Kişilik Vardiya Kadrosu</h2>
+              <p id="roster-helper-text" class="text-xs sm:text-sm text-[#475569]">
+                Kişi seçmeden işlem yapılmaz; önce personel seçin veya hızlı izin modunu kullanın.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              id="btn-toggle-click-leave"
+              aria-pressed="false"
+              class="px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 transition flex items-center justify-center gap-2 shrink-0 cursor-pointer"
+            >
+              <span id="click-leave-indicator" class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>
+              <span>Kişiye Tıklayarak İzin Al</span>
+            </button>
+          </div>
+
+          <div id="roster-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5"></div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <span id="selected-roster-summary" class="text-xs font-semibold text-[#475569]">
+              Seçili kişi: Seçim yapılmadı
+            </span>
+            <button type="button" id="btn-clear-roster-selection" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#F8FAFC] hover:bg-slate-100 text-[#475569] border border-[#E2E8F0] transition cursor-pointer">
+              Seçimi Temizle
+            </button>
+          </div>
+
+          <div class="pt-5 border-t border-[#E2E8F0] space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="text-base font-bold text-[#0F172A]">Mesai ve İzin Kayıt Paneli</h3>
+                <p class="text-xs text-[#475569]">Tarih ve kayıt türünü seçerek işlem yapın. Kayıtlar siz silmedikçe korunur.</p>
+              </div>
+              <span id="selected-date-badge" class="px-3 py-1 rounded-full text-xs font-semibold bg-[#F8FAFC] border border-[#E2E8F0] text-[#475569]">
+                -
+              </span>
+            </div>
+
+            <div id="edit-mode-banner" class="hidden items-center justify-between gap-3 px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900">
+              <span id="edit-mode-label" class="text-xs sm:text-sm font-semibold">Kayıt düzenleniyor...</span>
+              <button type="button" id="btn-cancel-edit" class="px-3 py-1 rounded-lg text-xs font-bold bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 transition cursor-pointer">
+                Düzenlemeyi İptal Et
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label for="record-date" class="block text-xs sm:text-sm font-semibold text-[#0F172A] mb-1.5">
+                  Tarih
+                </label>
+                <input
+                  type="date"
+                  id="record-date"
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-sm font-semibold text-[#0F172A] focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+                />
+              </div>
+
+              <div>
+                <span class="block text-xs sm:text-sm font-semibold text-[#0F172A] mb-1.5">
+                  Kayıt Türü
+                </span>
+                <div class="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    id="btn-type-overtime"
+                    data-record-type="Mesai"
+                    class="py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold border transition cursor-pointer"
+                  >
+                    Mesai
+                  </button>
+                  <button
+                    type="button"
+                    id="btn-type-leave"
+                    data-record-type="İzinli"
+                    class="py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold border transition cursor-pointer"
+                  >
+                    İzinli
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- MESAİ SEÇENEKLERİ -->
+            <div id="overtime-section" class="space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-4">
+                  <div>
+                    <span class="block text-xs sm:text-sm font-semibold text-[#0F172A] mb-1.5">
+                      Mesai Türü
+                    </span>
+                    <div class="inline-flex rounded-xl bg-[#F8FAFC] p-1 border border-[#E2E8F0]">
+                      <button
+                        type="button"
+                        id="btn-overtime-normal"
+                        data-overtime-kind="Normal Mesai"
+                        class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer"
+                      >
+                        Normal Mesai
+                      </button>
+                      <button
+                        type="button"
+                        id="btn-overtime-sunday"
+                        data-overtime-kind="Pazar Mesaisi"
+                        class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer"
+                      >
+                        Pazar Mesaisi
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <span class="block text-xs sm:text-sm font-semibold text-[#0F172A] mb-1.5">
+                      Firma / Hedef Bölüm
+                    </span>
+                    <div class="inline-flex rounded-xl bg-[#F8FAFC] p-1 border border-[#E2E8F0]">
+                      <button
+                        type="button"
+                        id="btn-company-ege"
+                        data-company="EGE KİMYA"
+                        class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer"
+                      >
+                        EGE KİMYA
+                      </button>
+                      <button
+                        type="button"
+                        id="btn-company-egesil"
+                        data-company="EGESİL"
+                        class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer"
+                      >
+                        EGESİL
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="flex-1 min-w-[200px] sm:max-w-xs">
+                  <label for="overtime-note" class="block text-xs sm:text-sm font-semibold text-[#0F172A] mb-1.5">
+                    Kısa Not (İsteğe Bağlı)
+                  </label>
+                  <input
+                    type="text"
+                    id="overtime-note"
+                    placeholder="Örn: Akşam vardiyası, sevkiyat..."
+                    class="w-full px-3.5 py-2 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-sm text-[#0F172A] focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                  <span class="text-xs sm:text-sm font-semibold text-[#0F172A]">
+                    Mesai Saati (1–8 Saat)
+                  </span>
+                  <div class="flex items-center gap-2">
+                    <button
+                      type="button"
+                      id="btn-toggle-half-step"
+                      class="px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-[#F8FAFC] hover:bg-slate-100 text-[#475569] border border-[#E2E8F0] transition cursor-pointer"
+                    >
+                      0.5 Saat Adımı
+                    </button>
+                    <span id="selected-hours-pill" class="px-2.5 py-0.5 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      4 Saat
+                    </span>
+                  </div>
+                </div>
+
+                <div id="hours-grid" class="grid grid-cols-4 sm:grid-cols-8 gap-2"></div>
+
+                <div id="half-step-bar" class="hidden mt-2.5 flex items-center justify-end gap-2">
+                  <button type="button" id="btn-half-minus" class="px-3 py-1 rounded-lg text-xs font-bold bg-[#F8FAFC] hover:bg-slate-100 text-[#0F172A] border border-[#E2E8F0] cursor-pointer">
+                    -0.5 sa
+                  </button>
+                  <span id="half-step-value" class="text-xs font-bold text-emerald-700 min-w-[68px] text-center">4 Saat</span>
+                  <button type="button" id="btn-half-plus" class="px-3 py-1 rounded-lg text-xs font-bold bg-[#F8FAFC] hover:bg-slate-100 text-[#0F172A] border border-[#E2E8F0] cursor-pointer">
+                    +0.5 sa
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                id="btn-save-overtime"
+                class="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm transition cursor-pointer"
+              >
+                Mesai Kaydet
+              </button>
+            </div>
+
+            <!-- İZİNLİ SEÇENEKLERİ -->
+            <div id="leave-section" class="hidden space-y-4">
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label for="leave-days-select" class="block text-xs sm:text-sm font-semibold text-[#0F172A] mb-1.5">
+                    İzin Süresi (1–30 Gün)
+                  </label>
+                  <select
+                    id="leave-days-select"
+                    class="w-full px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-sm font-semibold text-sky-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  ></select>
+                </div>
+
+                <div>
+                  <label for="leave-type-select" class="block text-xs sm:text-sm font-semibold text-[#0F172A] mb-1.5">
+                    İzin Türü
+                  </label>
+                  <select
+                    id="leave-type-select"
+                    class="w-full px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-sm font-medium text-[#0F172A] focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  >
+                    <option value="Yıllık İzin">Yıllık İzin</option>
+                    <option value="Mazeret İzni">Mazeret İzni</option>
+                    <option value="Raporlu">Raporlu</option>
+                    <option value="Ücretsiz İzin">Ücretsiz İzin</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label for="leave-note" class="block text-xs sm:text-sm font-semibold text-[#0F172A] mb-1.5">
+                    Kısa Not
+                  </label>
+                  <input
+                    type="text"
+                    id="leave-note"
+                    placeholder="Örn: Yıllık izin, ailevi..."
+                    class="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-sm text-[#0F172A] focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  />
+                </div>
+              </div>
+
+              <div id="leave-range-summary" class="px-3.5 py-2 rounded-xl bg-sky-50 border border-sky-200 text-xs font-medium text-sky-800">
+                Seçili tarihten itibaren 1 gün izin uygulanır.
+              </div>
+
+              <button
+                type="button"
+                id="btn-save-leave"
+                class="w-full py-3 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-semibold text-sm transition cursor-pointer"
+              >
+                İzin Kaydet
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <div class="lg:col-span-5 space-y-6">
+          <section class="bg-white rounded-2xl p-5 sm:p-6 border border-[#E2E8F0] space-y-4">
+            <div class="flex items-center justify-between gap-2 pb-3 border-b border-[#E2E8F0]">
+              <div>
+                <h2 class="text-lg font-bold text-[#0F172A]">Seçili Tarih İzinli Olanlar</h2>
+                <p id="day-leave-subtitle" class="text-xs text-[#475569]">Seçili tarih için izinli personeller</p>
+              </div>
+              <span id="day-leave-badge" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-sky-50 text-sky-700 border border-sky-200">
+                0 Kişi
+              </span>
+            </div>
+
+            <div id="day-leave-list" class="space-y-2 max-h-60 overflow-y-auto pr-1"></div>
+          </section>
+
+          <section class="bg-white rounded-2xl p-5 sm:p-6 border border-[#E2E8F0] space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E2E8F0]">
+              <div>
+                <h2 class="text-lg font-bold text-[#0F172A]">Kayıt Hareketleri</h2>
+                <p id="movements-subtitle" class="text-xs text-[#475569]">0 hareket</p>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <button
+                  type="button"
+                  id="btn-filter-scope"
+                  class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-[#F8FAFC] hover:bg-slate-100 text-[#0F172A] border border-[#E2E8F0] transition cursor-pointer"
+                >
+                  Tüm Ay
+                </button>
+
+                <select
+                  id="movements-person-filter"
+                  aria-label="Personel filtresi"
+                  class="px-2.5 py-1.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-xs font-semibold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-sky-500"
+                >
+                  <option value="ALL">Tüm Kişiler</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="overflow-x-auto rounded-xl border border-[#E2E8F0] max-h-80 overflow-y-auto">
+              <table class="w-full text-left border-collapse">
+                <thead class="sticky top-0 bg-[#F8FAFC] text-[#475569] text-xs uppercase tracking-wider border-b border-[#E2E8F0]">
+                  <tr>
+                    <th class="py-2.5 px-3 font-semibold">Tarih</th>
+                    <th class="py-2.5 px-3 font-semibold">Personel</th>
+                    <th class="py-2.5 px-3 font-semibold">Durum</th>
+                    <th class="py-2.5 px-3 font-semibold text-right">Detay</th>
+                    <th class="py-2.5 px-3 font-semibold text-right">İşlem</th>
+                  </tr>
+                </thead>
+                <tbody id="movements-tbody" class="divide-y divide-[#E2E8F0] text-xs sm:text-sm"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <section class="bg-white rounded-2xl p-5 sm:p-6 border border-[#E2E8F0] space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E2E8F0]">
+          <div>
+            <h2 class="text-lg sm:text-xl font-bold text-[#0F172A]">
+              Ay Sonu Özet Tablosu — <span id="summary-month-label" class="text-sky-700">-</span>
+            </h2>
+            <p class="text-xs sm:text-sm text-[#475569]">
+              12 personelin seçili ay içindeki Normal Mesai, Pazar Mesaisi, Toplam Mesai ve İzin Günü toplamları.
+            </p>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto rounded-xl border border-[#E2E8F0]">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-[#F8FAFC] text-[#475569] text-xs uppercase tracking-wider border-b border-[#E2E8F0]">
+                <th class="py-3 px-4 font-semibold">Personel</th>
+                <th class="py-3 px-4 font-semibold text-right">Normal Mesai (Saat)</th>
+                <th class="py-3 px-4 font-semibold text-right">Pazar Mesaisi (Saat)</th>
+                <th class="py-3 px-4 font-semibold text-right">Toplam Mesai (Saat)</th>
+                <th class="py-3 px-4 font-semibold text-center">İzin Günü (Gün)</th>
+              </tr>
+            </thead>
+            <tbody id="summary-tbody" class="divide-y divide-[#E2E8F0] text-sm"></tbody>
+            <tfoot id="summary-tfoot" class="bg-[#F8FAFC] border-t-2 border-[#E2E8F0] font-bold text-sm text-[#0F172A]"></tfoot>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- SEKME 2: MAAŞLAR                                          -->
+    <!-- ========================================================= -->
+    <div id="view-payroll" class="tab-panel space-y-6">
+      <section aria-label="Aylık Maaş Özet Göstergeleri" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl p-5 border border-[#E2E8F0]">
+          <span class="text-xs font-semibold uppercase tracking-wider text-[#475569]">1) Toplam Maaş</span>
+          <div class="mt-2 flex items-baseline justify-between gap-2">
+            <span id="payroll-kpi-base" class="text-2xl sm:text-3xl font-bold text-[#0F172A]">0,00 ₺</span>
+            <span id="payroll-kpi-month-label" class="text-xs font-medium text-[#475569]">-</span>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-[#E2E8F0]">
+          <span class="text-xs font-semibold uppercase tracking-wider text-[#475569]">2) Toplam Avans</span>
+          <div class="mt-2 flex items-baseline justify-between gap-2">
+            <span id="payroll-kpi-advance" class="text-2xl sm:text-3xl font-bold text-amber-600">0,00 ₺</span>
+            <span class="text-xs font-medium text-[#475569]">Düşülen tutar</span>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-[#E2E8F0]">
+          <span class="text-xs font-semibold uppercase tracking-wider text-[#475569]">3) Toplam Mesai Ücreti</span>
+          <div class="mt-2 flex items-baseline justify-between gap-2">
+            <span id="payroll-kpi-overtime" class="text-2xl sm:text-3xl font-bold text-emerald-600">0,00 ₺</span>
+            <span id="payroll-kpi-hours-hint" class="text-xs font-medium text-[#475569]">0 sa mesai (2x)</span>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-[#E2E8F0]">
+          <span class="text-xs font-semibold uppercase tracking-wider text-[#475569]">Net Ödenecek Toplam</span>
+          <div class="mt-2 flex items-baseline justify-between gap-2">
+            <span id="payroll-kpi-net" class="text-2xl sm:text-3xl font-bold text-sky-600">0,00 ₺</span>
+            <span class="text-xs font-medium text-[#475569]">Maaş + Mesai - Avans</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="bg-white rounded-2xl p-5 sm:p-6 border border-[#E2E8F0] space-y-5">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-4 border-b border-[#E2E8F0]">
+          <div>
+            <h2 class="text-lg sm:text-xl font-bold text-[#0F172A]">
+              Aylık Maaş Bordrosu — <span id="payroll-table-month-label" class="text-sky-700">-</span>
+            </h2>
+            <p class="text-xs sm:text-sm text-[#475569]">
+              <strong>1) Maaş</strong> girildiğinde <strong>Saatlik Ücret</strong> otomatik hesaplanır (<code>Maaş / Aylık Saat</code>, varsayılan <span id="payroll-base-hours-label" class="font-semibold text-[#0F172A]">225 sa</span>); mesai eklendiğinde veya değiştirildiğinde <strong>3) Mesai Ücreti</strong> <code>Mesai Saati × (Saatlik Ücret × 2)</code> olarak otomatik yazılır.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2.5">
+            <div class="flex items-center gap-2 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl px-3 py-2">
+              <label for="monthly-base-hours-input" class="text-xs font-semibold text-[#475569] whitespace-nowrap">
+                Aylık Çalışma Saati:
+              </label>
+              <input
+                type="text"
+                inputmode="decimal"
+                id="monthly-base-hours-input"
+                value="225"
+                class="w-16 bg-white border border-[#E2E8F0] rounded-lg px-2 py-1 text-xs sm:text-sm font-bold text-[#0F172A] text-right focus:outline-none focus:ring-2 focus:ring-sky-500"
+              />
+            </div>
+
+            <button
+              type="button"
+              id="btn-recalc-all-overtime-pay"
+              class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition whitespace-nowrap cursor-pointer"
+            >
+              Tüm Mesai Ücretlerini (2x) Yeniden Hesapla
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto rounded-xl border border-[#E2E8F0]">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-[#F8FAFC] text-[#475569] text-xs uppercase tracking-wider border-b border-[#E2E8F0]">
+                <th class="py-3 px-4 font-semibold">Personel</th>
+                <th class="py-3 px-3 font-semibold text-right">1) Maaş (₺)</th>
+                <th class="py-3 px-3 font-semibold text-right">Saatlik Ücret (₺)</th>
+                <th class="py-3 px-3 font-semibold text-right">Mesai Saatleri</th>
+                <th class="py-3 px-3 font-semibold text-right">2) Avans (₺)</th>
+                <th class="py-3 px-3 font-semibold text-right">3) Mesai Ücreti (2x)</th>
+                <th class="py-3 px-4 font-semibold text-right">Net Ödenecek (₺)</th>
+              </tr>
+            </thead>
+            <tbody id="payroll-tbody" class="divide-y divide-[#E2E8F0] text-sm"></tbody>
+            <tfoot id="payroll-tfoot" class="bg-[#F8FAFC] border-t-2 border-[#E2E8F0] font-bold text-sm text-[#0F172A]"></tfoot>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- SEKME 3: EGE KİMYA (25'İNDEN 25'İNE)                        -->
+    <!-- ========================================================= -->
+    <div id="view-ege-kimya" class="tab-panel space-y-6">
+      <section aria-label="EGE KİMYA Özet Kartları" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl p-5 border border-[#E2E8F0]">
+          <span class="text-xs font-semibold uppercase tracking-wider text-[#475569]">Dönem Satır Sayısı</span>
+          <div class="mt-2 flex items-baseline justify-between gap-2">
+            <span id="ege-kpi-row-count" class="text-2xl sm:text-3xl font-bold text-[#0F172A]">0 Gün</span>
+            <span id="ege-kpi-recorded-days" class="text-xs font-medium text-[#475569]">0 gün kayıtlı</span>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-[#E2E8F0]">
+          <span class="text-xs font-semibold uppercase tracking-wider text-[#475569]">Vardiya Kayıtlarından Gelen</span>
+          <div class="mt-2 flex items-baseline justify-between gap-2">
+            <span id="ege-kpi-synced" class="text-2xl sm:text-3xl font-bold text-emerald-600">0 sa</span>
+            <span id="ege-kpi-synced-detail" class="text-xs font-medium text-[#475569]">0 kayıt senkron</span>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-[#E2E8F0]">
+          <span class="text-xs font-semibold uppercase tracking-wider text-[#475569]">Günlük Mesai (Kayıtlı) Toplamı</span>
+          <div class="mt-2 flex items-baseline justify-between gap-2">
+            <span id="ege-kpi-recorded-daily" class="text-2xl sm:text-3xl font-bold text-sky-600">0 sa</span>
+            <span id="ege-kpi-half-detail" class="text-xs font-medium text-[#475569]">0,5 mesai: 0 sa</span>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-[#E2E8F0]">
+          <span class="text-xs font-semibold uppercase tracking-wider text-[#475569]">Dönem Genel Toplam Mesai</span>
+          <div class="mt-2 flex items-baseline justify-between gap-2">
+            <span id="ege-kpi-grand-total" class="text-2xl sm:text-3xl font-bold text-[#0F172A]">0 sa</span>
+            <span id="ege-kpi-other-detail" class="text-xs font-medium text-[#475569]">Manuel: 0 sa</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="bg-white rounded-2xl p-5 sm:p-6 border border-[#E2E8F0] space-y-5">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-4 border-b border-[#E2E8F0]">
+          <div>
+            <h2 class="text-lg sm:text-xl font-bold text-[#0F172A]">
+              EGE KİMYA — <span id="ege-range-label" class="text-sky-700">-</span>
+            </h2>
+            <p class="text-xs sm:text-sm text-[#475569]">
+              Seçili ayın <strong>25'inden</strong> bir sonraki ayın <strong>25'ine</strong> kadar günlük düzenlenebilir tablo. Girilen mesailer <strong>Günlük 0,5 Mesailer</strong> kutucuğunda ve <strong>Vardiya Mesaisi (Oto)</strong> sütununda saat olarak görünür.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span class="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-700">
+              Günlük Mesai Kaydı Aktif
+            </span>
+            <button
+              type="button"
+              data-calc-half="ege"
+              class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 transition whitespace-nowrap cursor-pointer"
+            >
+              Günlük 0,5 Mesai Hesapla (Çalışan × 0,5)
+            </button>
+            <button
+              type="button"
+              data-save-period="ege"
+              class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition whitespace-nowrap cursor-pointer"
+            >
+              EGE KİMYA Tablosunu Kaydet
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto rounded-xl border border-[#E2E8F0]">
+          <table class="w-full text-left border-collapse min-w-[1280px]">
+            <thead>
+              <tr class="bg-[#F8FAFC] text-[#475569] text-[11px] uppercase tracking-wider border-b border-[#E2E8F0]">
+                <th class="py-3 px-3 font-semibold whitespace-nowrap">Günler</th>
+                <th class="py-3 px-2 font-semibold text-center whitespace-nowrap">Çalışan Sayısı</th>
+                <th class="py-3 px-2 font-semibold text-center whitespace-nowrap bg-sky-50/50 text-sky-900">Günlük 0,5 Mesailer</th>
+                <th class="py-3 px-2 font-semibold text-center whitespace-nowrap">Cam</th>
+                <th class="py-3 px-2 font-semibold text-center whitespace-nowrap">Süpürge</th>
+                <th class="py-3 px-2 font-semibold text-center whitespace-nowrap">Yıllık İzin Yerine</th>
+                <th class="py-3 px-2 font-semibold text-center whitespace-nowrap">Selim</th>
+                <th class="py-3 px-2 font-semibold text-center whitespace-nowrap">Diğer Mesai</th>
+                <th class="py-3 px-3 font-semibold whitespace-nowrap">Diğer Mesai Açıklama</th>
+                <th class="py-3 px-3 font-semibold text-center whitespace-nowrap bg-emerald-50/70 text-emerald-800">Vardiya Mesaisi (Oto)</th>
+                <th class="py-3 px-3 font-semibold text-center whitespace-nowrap bg-sky-50/70 text-sky-800">Günlük Mesai (Kayıtlı)</th>
+                <th class="py-3 px-3 font-semibold text-right whitespace-nowrap">Toplam Mesai</th>
+              </tr>
+            </thead>
+            <tbody id="ege-tbody" class="divide-y divide-[#E2E8F0] text-xs sm:text-sm"></tbody>
+            <tfoot id="ege-tfoot" class="bg-[#F8FAFC] border-t-2 border-[#E2E8F0] font-bold text-xs sm:text-sm text-[#0F172A]"></tfoot>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- SEKME 4: EGESİL (25'İNDEN 25'İNE)                           -->
+    <!-- ========================================================= -->
+    <div id="view-egesil" class="tab-panel space-y-6">
+      <section aria-label="EGESİL Özet Kartları" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl p-5 border border-[#E2E8F0]">
+          <span class="text-xs font-semibold uppercase tracking-wider text-[#475569]">Dönem Satır Sayısı</span>
+          <div class="mt-2 flex items-baseline justify-between gap-2">
+            <span id="egesil-kpi-row-count" class="text-2xl sm:text-3xl font-bold text-[#0F172A]">0 Gün</span>
+            <span id="egesil-kpi-recorded-days" class="text-xs font-medium text-[#475569]">0 gün kayıtlı</span>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-[#E2E8F0]">
+          <span class="text-xs font-semibold uppercase tracking-wider text-[#475569]">Vardiya Kayıtlarından Gelen</span>
+          <div class="mt-2 flex items-baseline justify-between gap-2">
+            <span id="egesil-kpi-synced" class="text-2xl sm:text-3xl font-bold text-emerald-600">0 sa</span>
+            <span id="egesil-kpi-synced-detail" class="text-xs font-medium text-[#475569]">0 kayıt senkron</span>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-[#E2E8F0]">
+          <span class="text-xs font-semibold uppercase tracking-wider text-[#475569]">Günlük Mesai (Kayıtlı) Toplamı</span>
+          <div class="mt-2 flex items-baseline justify-between gap-2">
+            <span id="egesil-kpi-recorded-daily" class="text-2xl sm:text-3xl font-bold text-sky-600">0 sa</span>
+            <span id="egesil-kpi-half-detail" class="text-xs font-medium text-[#475569]">0,5 mesai: 0 sa</span>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-[#E2E8F0]">
+          <span class="text-xs font-semibold uppercase tracking-wider text-[#475569]">Dönem Genel Toplam Mesai</span>
+          <div class="mt-2 flex items-baseline justify-between gap-2">
+            <span id="egesil-kpi-grand-total" class="text-2xl sm:text-3xl font-bold text-[#0F172A]">0 sa</span>
+            <span id="egesil-kpi-other-detail" class="text-xs font-medium text-[#475569]">Manuel: 0 sa</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="bg-white rounded-2xl p-5 sm:p-6 border border-[#E2E8F0] space-y-5">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-4 border-b border-[#E2E8F0]">
+          <div>
+            <h2 class="text-lg sm:text-xl font-bold text-[#0F172A]">
+              EGESİL — <span id="egesil-range-label" class="text-sky-700">-</span>
+            </h2>
+            <p class="text-xs sm:text-sm text-[#475569]">
+              Seçili ayın <strong>25'inden</strong> bir sonraki ayın <strong>25'ine</strong> kadar günlük düzenlenebilir tablo. Girilen mesailer <strong>Günlük 0,5 Mesailer</strong> kutucuğunda ve <strong>Vardiya Mesaisi (Oto)</strong> sütununda saat olarak görünür.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span class="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-700">
+              Günlük Mesai Kaydı Aktif
+            </span>
+            <button
+              type="button"
+              data-calc-half="egesil"
+              class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 transition whitespace-nowrap cursor-pointer"
+            >
+              Günlük 0,5 Mesai Hesapla (Çalışan × 0,5)
+            </button>
+            <button
+              type="button"
+              data-save-period="egesil"
+              class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition whitespace-nowrap cursor-pointer"
+            >
+              EGESİL Tablosunu Kaydet
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto rounded-xl border border-[#E2E8F0]">
+          <table class="w-full text-left border-collapse min-w-[1280px]">
+            <thead>
+              <tr class="bg-[#F8FAFC] text-[#475569] text-[11px] uppercase tracking-wider border-b border-[#E2E8F0]">
+                <th class="py-3 px-3 font-semibold whitespace-nowrap">Günler</th>
+                <th class="py-3 px-2 font-semibold text-center whitespace-nowrap">Çalışan Sayısı</th>
+                <th class="py-3 px-2 font-semibold text-center whitespace-nowrap bg-sky-50/50 text-sky-900">Günlük 0,5 Mesailer</th>
+                <th class="py-3 px-2 font-semibold text-center whitespace-nowrap">Cam</th>
+                <th class="py-3 px-2 font-semibold text-center whitespace-nowrap">Süpürge</th>
+                <th class="py-3 px-2 font-semibold text-center whitespace-nowrap">Yıllık İzin Yerine</th>
+                <th class="py-3 px-2 font-semibold text-center whitespace-nowrap">Selim</th>
+                <th class="py-3 px-2 font-semibold text-center whitespace-nowrap">Diğer Mesai</th>
+                <th class="py-3 px-3 font-semibold whitespace-nowrap">Diğer Mesai Açıklama</th>
+                <th class="py-3 px-3 font-semibold text-center whitespace-nowrap bg-emerald-50/70 text-emerald-800">Vardiya Mesaisi (Oto)</th>
+                <th class="py-3 px-3 font-semibold text-center whitespace-nowrap bg-sky-50/70 text-sky-800">Günlük Mesai (Kayıtlı)</th>
+                <th class="py-3 px-3 font-semibold text-right whitespace-nowrap">Toplam Mesai</th>
+              </tr>
+            </thead>
+            <tbody id="egesil-tbody" class="divide-y divide-[#E2E8F0] text-xs sm:text-sm"></tbody>
+            <tfoot id="egesil-tfoot" class="bg-[#F8FAFC] border-t-2 border-[#E2E8F0] font-bold text-xs sm:text-sm text-[#0F172A]"></tfoot>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- DIŞA AKTARMA, JSON YEDEK / GERİ YÜKLE VE SIFIRLAMA         -->
+    <!-- ========================================================= -->
+    <section id="disa-aktarma-bolumu" class="bg-white rounded-2xl p-5 sm:p-6 border border-[#E2E8F0] space-y-4">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div>
+          <h2 class="text-lg sm:text-xl font-bold text-[#0F172A]">Dışa Aktarma ve Yedekleme</h2>
+          <p class="text-xs sm:text-sm text-[#475569]">
+            Seçili ay (<span id="export-month-label" class="font-semibold text-[#0F172A]">-</span>) verilerini (Vardiya, Maaşlar, EGE KİMYA ve EGESİL) Türkçe karakter uyumlu (UTF-8 BOM) Excel veya CSV olarak indirin.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button type="button" id="btn-export-xls" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm transition cursor-pointer">
+            Excel (.xls) İndir
+          </button>
+          <button type="button" id="btn-export-csv" class="px-4 py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-semibold text-sm transition cursor-pointer">
+            CSV (.csv) İndir
+          </button>
+        </div>
+      </div>
+
+      <div class="pt-4 border-t border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
+        <span class="text-xs text-[#475569]">
+          Tüm veriler <code class="text-[#0F172A]">localStorage</code> (<code class="text-[#0F172A]">kibar_vardiya_mesai_v1</code>) üzerinde kalıcı saklanır.
+        </span>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" id="btn-json-export" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#F8FAFC] hover:bg-slate-100 text-[#0F172A] border border-[#E2E8F0] transition cursor-pointer">
+            JSON Dışa Aktar
+          </button>
+
+          <label for="json-import-file" class="cursor-pointer px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#F8FAFC] hover:bg-slate-100 text-sky-700 border border-[#E2E8F0] transition">
+            JSON İçe Aktar
+            <input type="file" id="json-import-file" accept=".json,application/json" class="sr-only" />
+          </label>
+
+          <button type="button" id="btn-clear-month" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 transition cursor-pointer">
+            Tüm Verileri Sıfırla
+          </button>
+        </div>
+      </div>
+
+      <div id="clear-month-confirm" class="hidden items-center justify-between gap-3 p-3.5 rounded-xl bg-rose-50 border border-rose-200">
+        <span class="text-xs sm:text-sm font-semibold text-rose-800">
+          Dikkat: Tüm vardiya, mesai, izin, maaş, EGE KİMYA ve EGESİL verileri kalıcı olarak silinecektir. Emin misiniz?
+        </span>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" id="btn-confirm-clear-no" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-[#0F172A] border border-[#E2E8F0] hover:bg-slate-50 cursor-pointer">
+            Vazgeç
+          </button>
+          <button type="button" id="btn-confirm-clear-yes" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 text-white hover:bg-rose-700 cursor-pointer">
+            Evet, Sıfırla
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ============================================================
+      // 1. SABİTLER & 12 KİŞİLİK KADRO
+      // ============================================================
+      const STORAGE_KEY = 'kibar_vardiya_mesai_v1';
+      const LEGACY_KEYS = ['kibar_kardesler_vardiya_v3', 'kibar_kardesler_vardiya_v2'];
+
+      const EMPLOYEES = [
+        'EMİRHAN KÖSE',
+        'NECİP KÖSE',
+        'NEDİM KÖSE',
+        'SELİM KÖSE',
+        'HACI ÖMER KÖSE',
+        'MUSTAFA KÖSE',
+        'MUSTAFA ÇOLAK',
+        'MUSTAFA TENEKECİ',
+        'ZAFER GÜMÜŞHANELİ',
+        'AKİF ÖZTÜRK',
+        'ERDİNÇ AKKAYA',
+        'ŞENOL ERKAN',
+      ];
+
+      const TR_MONTHS = [
+        'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran',
+        'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık',
+      ];
+
+      const TR_DAYS = [
+        'Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi',
+      ];
+
+      const STORE_CONFIG = {
+        'EGE KİMYA': {
+          key: 'ege',
+          companyName: 'EGE KİMYA',
+          prefix: 'ege',
+        },
+        'EGESİL': {
+          key: 'egesil',
+          companyName: 'EGESİL',
+          prefix: 'egesil',
+        },
+      };
+
+      const DEFAULT_MONTH = '2026-12';
+      const DEFAULT_DATE = '2026-12-30';
+
+      const defaultState = {
+        activeMonth: DEFAULT_MONTH,
+        selectedDate: DEFAULT_DATE,
+        selectedEmployee: null,
+        clickLeaveMode: false,
+        recordType: 'Mesai',
+        overtimeKind: 'Normal Mesai',
+        overtimeCompany: 'EGE KİMYA',
+        selectedHours: 4,
+        halfStepVisible: false,
+        editingId: null,
+        movementsScope: 'MONTH',
+        movementsPerson: 'ALL',
+        baseWorkHours: 225,
+        activeTab: 'shift',
+        records: [],
+        payrollByMonth: {},
+        companyRowsByMonth: {
+          'EGE KİMYA': {},
+          'EGESİL': {},
+        },
+        dailyOvertimeRecords: {
+          'EGE KİMYA': {},
+          'EGESİL': {},
+        },
+      };
+
+      function cloneDefaultState() {
+        return JSON.parse(JSON.stringify(defaultState));
+      }
+
+      // Firma adını normalize eder (EGE KİMYA / EGESİL)
+      function normalizeCompany(val) {
+        if (!val) return 'EGE KİMYA';
+        const ascii = String(val)
+          .trim()
+          .replace(/\s+/g, ' ')
+          .toLocaleUpperCase('tr-TR')
+          .replace(/İ/g, 'I')
+          .replace(/Ş/g, 'S')
+          .replace(/Ğ/g, 'G')
+          .replace(/Ü/g, 'U')
+          .replace(/Ö/g, 'O')
+          .replace(/Ç/g, 'C');
+        if (ascii.indexOf('EGESIL') !== -1) return 'EGESİL';
+        return 'EGE KİMYA';
+      }
+
+      // Tarihi YYYY-MM-DD ISO formatına normalize eder
+      function normalizeDateISO(val) {
+        if (!val) return DEFAULT_DATE;
+        const str = String(val).trim();
+        const isoMatch = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+        if (isoMatch) {
+          return `${isoMatch[1]}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}`;
+        }
+        const trDotMatch = str.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/);
+        if (trDotMatch) {
+          return `${trDotMatch[3]}-${trDotMatch[2].padStart(2, '0')}-${trDotMatch[1].padStart(2, '0')}`;
+        }
+        return DEFAULT_DATE;
+      }
+
+      // Türkçe virgüllü veya noktalı sayısal girdiyi parse eder
+      function parseNumberTR(val) {
+        if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+        if (typeof val !== 'string') return 0;
+        const cleaned = val.trim().replace(/\s+/g, '').replace(',', '.');
+        const num = parseFloat(cleaned);
+        return Number.isFinite(num) ? num : 0;
+      }
+
+      function isOvertimeRecord(rec) {
+        if (!rec || typeof rec !== 'object') return false;
+        const typeStr = String(rec.type || '').trim().toLocaleLowerCase('tr-TR');
+        if (typeStr === 'izinli' || typeStr === 'izin') return false;
+        return typeStr === 'mesai' || parseNumberTR(rec.hours) > 0;
+      }
+
+      function normalizeState(rawObj) {
+        const parsed = rawObj && typeof rawObj === 'object' ? rawObj : {};
+        const activeMonth = /^\d{4}-\d{2}$/.test(String(parsed.activeMonth || ''))
+          ? String(parsed.activeMonth)
+          : DEFAULT_MONTH;
+
+        const normalizedRecords = Array.isArray(parsed.records)
+          ? parsed.records
+              .filter((r) => r && typeof r === 'object' && r.date && r.employee)
+              .map((r) => {
+                const isOT = isOvertimeRecord(r);
+                return {
+                  ...r,
+                  date: normalizeDateISO(r.date),
+                  type: isOT ? 'Mesai' : 'İzinli',
+                  hours: isOT ? Math.max(0.5, parseNumberTR(r.hours) || 1) : undefined,
+                  company: isOT ? normalizeCompany(r.company) : undefined,
+                };
+              })
+          : [];
+
+        const rawCompanyRows = parsed.companyRowsByMonth && typeof parsed.companyRowsByMonth === 'object'
+          ? parsed.companyRowsByMonth
+          : {};
+        const legacyEge = parsed.egeKimyaPeriodRows || parsed.egeKimyaRows || {};
+        const legacyEgesil = parsed.egesilPeriodRows || parsed.egesilRows || {};
+
+        const rawDaily = parsed.dailyOvertimeRecords && typeof parsed.dailyOvertimeRecords === 'object'
+          ? parsed.dailyOvertimeRecords
+          : {};
+
+        const baseHoursRaw = parseNumberTR(parsed.baseWorkHours ?? parsed.monthlyBaseHours);
+
+        return {
+          ...cloneDefaultState(),
+          ...parsed,
+          activeMonth,
+          selectedDate: normalizeDateISO(parsed.selectedDate || DEFAULT_DATE),
+          selectedEmployee: null,
+          editingId: null,
+          overtimeCompany: normalizeCompany(parsed.overtimeCompany),
+          activeTab: window.normalizeTabKey(parsed.activeTab || 'shift'),
+          baseWorkHours: baseHoursRaw > 0 ? baseHoursRaw : 225,
+          records: normalizedRecords,
+          payrollByMonth:
+            parsed.payrollByMonth && typeof parsed.payrollByMonth === 'object'
+              ? parsed.payrollByMonth
+              : (parsed.payroll && typeof parsed.payroll === 'object' ? parsed.payroll : {}),
+          companyRowsByMonth: {
+            'EGE KİMYA':
+              rawCompanyRows['EGE KİMYA'] && typeof rawCompanyRows['EGE KİMYA'] === 'object'
+                ? rawCompanyRows['EGE KİMYA']
+                : JSON.parse(JSON.stringify(legacyEge)),
+            'EGESİL':
+              rawCompanyRows['EGESİL'] && typeof rawCompanyRows['EGESİL'] === 'object'
+                ? rawCompanyRows['EGESİL']
+                : JSON.parse(JSON.stringify(legacyEgesil)),
+          },
+          dailyOvertimeRecords: {
+            'EGE KİMYA': rawDaily['EGE KİMYA'] && typeof rawDaily['EGE KİMYA'] === 'object' ? rawDaily['EGE KİMYA'] : {},
+            'EGESİL': rawDaily['EGESİL'] && typeof rawDaily['EGESİL'] === 'object' ? rawDaily['EGESİL'] : {},
+          },
+        };
+      }
+
+      function loadState() {
+        try {
+          let raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) {
+            for (const key of LEGACY_KEYS) {
+              const legacyRaw = localStorage.getItem(key);
+              if (legacyRaw) {
+                raw = legacyRaw;
+                break;
+              }
+            }
+          }
+          if (!raw) return cloneDefaultState();
+          return normalizeState(JSON.parse(raw));
+        } catch (err) {
+          console.error('localStorage okuma hatası:', err);
+          return cloneDefaultState();
+        }
+      }
+
+      let state = loadState();
+      window.__appState = state;
+
+      function saveState() {
+        try {
+          window.__appState = state;
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (err) {
+          console.error('localStorage kaydetme hatası:', err);
+          showToast('Veriler tarayıcıya kaydedilirken hata oluştu.', 'error');
+        }
+      }
+
+      // ============================================================
+      // 2. YARDIMCI FONKSİYONLAR
+      // ============================================================
+      function formatHours(val) {
+        const num = Number(val) || 0;
+        return Number.isInteger(num)
+          ? String(num)
+          : num.toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+      }
+
+      function formatCurrency(val) {
+        const num = Number(val) || 0;
+        return num.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₺';
+      }
+
+      function formatMonthLabel(ym) {
+        if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return '-';
+        const [y, m] = ym.split('-').map(Number);
+        return `${TR_MONTHS[m - 1] || m} ${y}`;
+      }
+
+      function formatDateTR(iso) {
+        const norm = normalizeDateISO(iso);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(norm)) return '-';
+        const [y, m, d] = norm.split('-');
+        return `${d}.${m}.${y}`;
+      }
+
+      function getDayNameTR(iso) {
+        const norm = normalizeDateISO(iso);
+        const [y, m, d] = norm.split('-').map(Number);
+        return TR_DAYS[new Date(y, m - 1, d).getDay()];
+      }
+
+      function isSundayISO(iso) {
+        const norm = normalizeDateISO(iso);
+        const [y, m, d] = norm.split('-').map(Number);
+        return new Date(y, m - 1, d).getDay() === 0;
+      }
+
+      function addDaysISO(iso, days) {
+        const norm = normalizeDateISO(iso);
+        const [y, m, d] = norm.split('-').map(Number);
+        const dt = new Date(y, m - 1, d);
+        dt.setDate(dt.getDate() + days);
+        return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+      }
+
+      function get25to25Dates(ym) {
+        if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return [];
+        const [y, m] = ym.split('-').map(Number);
+        let prevYear = y;
+        let prevMonth = m - 1;
+        if (prevMonth < 1) {
+          prevMonth = 12;
+          prevYear = y - 1;
+        }
+        const cur = new Date(prevYear, prevMonth - 1, 25);
+        const end = new Date(y, m - 1, 25);
+        const dates = [];
+        while (cur <= end) {
+          dates.push(`${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}-${String(cur.getDate()).padStart(2, '0')}`);
+          cur.setDate(cur.getDate() + 1);
+        }
+        return dates;
+      }
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function showToast(message, type = 'info') {
+        const container = document.getElementById('toast-container');
+        if (!container) return;
+        const colors = {
+          success: 'bg-emerald-600 text-white border-emerald-700',
+          error: 'bg-rose-600 text-white border-rose-700',
+          warning: 'bg-amber-500 text-white border-amber-600',
+          info: 'bg-[#0F172A] text-white border-slate-800',
+        };
+        const el = document.createElement('div');
+        el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-xs sm:text-sm font-semibold transition-all duration-300 ${colors[type] || colors.info}`;
+        el.textContent = message;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.classList.add('opacity-0', 'translate-y-1');
+          setTimeout(() => el.remove(), 300);
+        }, 3200);
+      }
+
+      // ============================================================
+      // 3. KAYIT & ÖZET HESAPLAMALARI
+      // ============================================================
+      function getMonthRecords(ym) {
+        return state.records.filter((r) => normalizeDateISO(r.date).startsWith(ym));
+      }
+
+      function getEmployeeMonthTotals(ym) {
+        const map = {};
+        EMPLOYEES.forEach((emp) => {
+          map[emp] = { normal: 0, sunday: 0, total: 0, leaveDays: 0 };
+        });
+
+        getMonthRecords(ym).forEach((rec) => {
+          if (!map[rec.employee]) return;
+          if (rec.type === 'İzinli') {
+            map[rec.employee].leaveDays += 1;
+          } else if (isOvertimeRecord(rec)) {
+            const h = parseNumberTR(rec.hours);
+            if (rec.overtimeKind === 'Pazar Mesaisi' || isSundayISO(rec.date)) {
+              map[rec.employee].sunday += h;
+            } else {
+              map[rec.employee].normal += h;
+            }
+            map[rec.employee].total += h;
+          }
+        });
+
+        return map;
+      }
+
+      function renderKPIs() {
+        const ym = state.activeMonth;
+        const monthRecords = getMonthRecords(ym);
+        let totalHours = 0;
+        let normalHours = 0;
+        let sundayHours = 0;
+        let overtimeCount = 0;
+        let leaveDays = 0;
+
+        monthRecords.forEach((rec) => {
+          if (rec.type === 'İzinli') {
+            leaveDays += 1;
+          } else if (isOvertimeRecord(rec)) {
+            const h = parseNumberTR(rec.hours);
+            overtimeCount += 1;
+            totalHours += h;
+            if (rec.overtimeKind === 'Pazar Mesaisi' || isSundayISO(rec.date)) {
+              sundayHours += h;
+            } else {
+              normalHours += h;
+            }
+          }
+        });
+
+        const selectedDayLeaves = state.records.filter(
+          (r) => normalizeDateISO(r.date) === state.selectedDate && r.type === 'İzinli'
+        ).length;
+
+        const elTotal = document.getElementById('kpi-total-hours');
+        if (elTotal) elTotal.textContent = `${formatHours(totalHours)} Saat`;
+        const elCount = document.getElementById('kpi-overtime-count');
+        if (elCount) elCount.textContent = `${overtimeCount} kayıt`;
+        const elNormal = document.getElementById('kpi-normal-hours');
+        if (elNormal) elNormal.textContent = `${formatHours(normalHours)} Saat`;
+        const elSunday = document.getElementById('kpi-sunday-hours');
+        if (elSunday) elSunday.textContent = `${formatHours(sundayHours)} Saat`;
+        const elLeave = document.getElementById('kpi-leave-days');
+        if (elLeave) elLeave.textContent = `${leaveDays} Gün`;
+        const elDayLeave = document.getElementById('kpi-selected-day-leave');
+        if (elDayLeave) elDayLeave.textContent = `Seçili gün: ${selectedDayLeaves} izinli`;
+        const elHeader = document.getElementById('header-status-summary');
+        if (elHeader) {
+          elHeader.textContent = `${formatMonthLabel(ym)} • ${formatHours(totalHours)} sa • ${leaveDays} izin`;
+        }
+        const elExportLabel = document.getElementById('export-month-label');
+        if (elExportLabel) elExportLabel.textContent = formatMonthLabel(ym);
+      }
+
+      // ============================================================
+      // 4. SEKME 1: VARDİYA / MESAİ / İZİN TAKİBİ
+      // ============================================================
+      function updateLeaveRangeSummary() {
+        const sel = document.getElementById('leave-days-select');
+        const summary = document.getElementById('leave-range-summary');
+        if (!sel || !summary) return;
+        const days = parseInt(sel.value, 10) || 1;
+        const endDate = addDaysISO(state.selectedDate, days - 1);
+        summary.textContent =
+          days === 1
+            ? `${formatDateTR(state.selectedDate)} tarihinde 1 gün izin uygulanır.`
+            : `${formatDateTR(state.selectedDate)} – ${formatDateTR(endDate)} tarihleri arasında toplam ${days} gün izin uygulanır.`;
+      }
+
+      function renderDayLeave() {
+        const dayLeaveList = document.getElementById('day-leave-list');
+        if (!dayLeaveList) return;
+        const selectedDayLeaves = state.records.filter(
+          (r) => normalizeDateISO(r.date) === state.selectedDate && r.type === 'İzinli'
+        );
+        const sub = document.getElementById('day-leave-subtitle');
+        if (sub) sub.textContent = `${formatDateTR(state.selectedDate)} (${getDayNameTR(state.selectedDate)})`;
+        const badge = document.getElementById('day-leave-badge');
+        if (badge) badge.textContent = `${selectedDayLeaves.length} Kişi`;
+
+        if (selectedDayLeaves.length === 0) {
+          dayLeaveList.innerHTML = `<div class="p-4 text-center text-xs text-[#64748B] bg-[#F8FAFC] rounded-xl border border-[#E2E8F0]">Bu tarihte izinli personel bulunmuyor.</div>`;
+        } else {
+          dayLeaveList.innerHTML = selectedDayLeaves.map((rec) => `
+            <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-sky-50/70 border border-sky-200">
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-[#0F172A] truncate">${escapeHtml(rec.employee)}</div>
+                <div class="text-[11px] text-sky-700 font-medium">${escapeHtml(rec.leaveType || 'İzinli')}${rec.note ? ' • ' + escapeHtml(rec.note) : ''}</div>
+              </div>
+              <button
+                type="button"
+                data-delete-id="${escapeHtml(rec.id)}"
+                class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 transition cursor-pointer shrink-0"
+              >
+                Sil
+              </button>
+            </div>
+          `).join('');
+        }
+      }
+
+      function renderMovements() {
+        const movementsTbody = document.getElementById('movements-tbody');
+        if (!movementsTbody) return;
+        const monthRecords = getMonthRecords(state.activeMonth);
+        let filtered = state.movementsScope === 'DAY'
+          ? monthRecords.filter((r) => normalizeDateISO(r.date) === state.selectedDate)
+          : monthRecords.slice();
+        if (state.movementsPerson !== 'ALL') {
+          filtered = filtered.filter((r) => r.employee === state.movementsPerson);
+        }
+        filtered.sort((a, b) => (normalizeDateISO(b.date).localeCompare(normalizeDateISO(a.date)) || (b.createdAt || 0) - (a.createdAt || 0)));
+
+        const scopeBtn = document.getElementById('btn-filter-scope');
+        if (scopeBtn) scopeBtn.textContent = state.movementsScope === 'DAY' ? 'Seçili Gün' : 'Tüm Ay';
+        const sub = document.getElementById('movements-subtitle');
+        if (sub) sub.textContent = `${filtered.length} hareket`;
+
+        if (filtered.length === 0) {
+          movementsTbody.innerHTML = `<tr><td colspan="5" class="py-6 text-center text-xs text-[#64748B]">Gösterilecek kayıt bulunamadı.</td></tr>`;
+        } else {
+          movementsTbody.innerHTML = filtered.map((rec) => {
+            const isOvertime = isOvertimeRecord(rec);
+            const company = normalizeCompany(rec.company);
+            const companyBadge = isOvertime
+              ? (company === 'EGESİL'
+                ? '<span class="ml-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">EGESİL</span>'
+                : '<span class="ml-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200">EGE KİMYA</span>')
+              : '';
+            const badge = isOvertime
+              ? (rec.overtimeKind === 'Pazar Mesaisi'
+                ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">Pazar</span>'
+                : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Mesai</span>')
+              : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200">İzinli</span>';
+            const detail = isOvertime
+              ? `<span class="font-bold text-[#0F172A]">${formatHours(rec.hours)} sa</span>`
+              : `<span class="text-sky-700 font-medium">${escapeHtml(rec.leaveType || 'İzin')}</span>`;
+            return `
+              <tr class="hover:bg-[#F8FAFC]">
+                <td class="py-2 px-3 whitespace-nowrap font-medium text-[#475569]">${formatDateTR(rec.date)}</td>
+                <td class="py-2 px-3 font-semibold text-[#0F172A] whitespace-nowrap">${escapeHtml(rec.employee)}</td>
+                <td class="py-2 px-3 whitespace-nowrap">${badge}${companyBadge}</td>
+                <td class="py-2 px-3 text-right whitespace-nowrap">${detail}</td>
+                <td class="py-2 px-3 text-right whitespace-nowrap space-x-1">
+                  ${isOvertime ? `<button type="button" data-edit-id="${escapeHtml(rec.id)}" class="px-2 py-0.5 rounded text-[11px] font-semibold bg-[#F8FAFC] hover:bg-slate-200 text-[#0F172A] border border-[#E2E8F0] cursor-pointer">Düzenle</button>` : ''}
+                  <button type="button" data-delete-id="${escapeHtml(rec.id)}" class="px-2 py-0.5 rounded text-[11px] font-semibold bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 cursor-pointer">Sil</button>
+                </td>
+              </tr>
+            `;
+          }).join('');
+        }
+      }
+
+      function renderSummary() {
+        const tbody = document.getElementById('summary-tbody');
+        const tfoot = document.getElementById('summary-tfoot');
+        if (!tbody || !tfoot) return;
+
+        const empTotals = getEmployeeMonthTotals(state.activeMonth);
+        const monthLbl = document.getElementById('summary-month-label');
+        if (monthLbl) monthLbl.textContent = formatMonthLabel(state.activeMonth);
+
+        let sumNormal = 0, sumSunday = 0, sumTotal = 0, sumLeave = 0;
+
+        tbody.innerHTML = EMPLOYEES.map((emp) => {
+          const t = empTotals[emp];
+          sumNormal += t.normal;
+          sumSunday += t.sunday;
+          sumTotal += t.total;
+          sumLeave += t.leaveDays;
+          return `
+            <tr class="hover:bg-[#F8FAFC]">
+              <td class="py-3 px-4 font-semibold text-[#0F172A]">${escapeHtml(emp)}</td>
+              <td class="py-3 px-4 text-right font-medium text-emerald-700">${formatHours(t.normal)}</td>
+              <td class="py-3 px-4 text-right font-medium text-amber-700">${formatHours(t.sunday)}</td>
+              <td class="py-3 px-4 text-right font-bold text-[#0F172A]">${formatHours(t.total)}</td>
+              <td class="py-3 px-4 text-center font-semibold text-sky-700">${t.leaveDays}</td>
+            </tr>
+          `;
+        }).join('');
+
+        tfoot.innerHTML = `
+          <tr>
+            <td class="py-3 px-4">EKİP TOPLAMI</td>
+            <td class="py-3 px-4 text-right text-emerald-700">${formatHours(sumNormal)} sa</td>
+            <td class="py-3 px-4 text-right text-amber-700">${formatHours(sumSunday)} sa</td>
+            <td class="py-3 px-4 text-right text-[#0F172A]">${formatHours(sumTotal)} sa</td>
+            <td class="py-3 px-4 text-center text-sky-700">${sumLeave} gün</td>
+          </tr>
+        `;
+      }
+
+      function renderShiftView() {
+        const rosterGrid = document.getElementById('roster-grid');
+        if (!rosterGrid) return;
+
+        const empTotals = getEmployeeMonthTotals(state.activeMonth);
+        const selectedDayLeaves = state.records.filter(
+          (r) => normalizeDateISO(r.date) === state.selectedDate && r.type === 'İzinli'
+        );
+
+        renderKPIs();
+
+        const dateBadge = document.getElementById('selected-date-badge');
+        if (dateBadge) {
+          dateBadge.textContent = `${formatDateTR(state.selectedDate)} ${getDayNameTR(state.selectedDate)}`;
+        }
+
+        const toggleLeaveBtn = document.getElementById('btn-toggle-click-leave');
+        const toggleLeaveDot = document.getElementById('click-leave-indicator');
+        const helperText = document.getElementById('roster-helper-text');
+        if (toggleLeaveBtn && toggleLeaveDot && helperText) {
+          toggleLeaveBtn.setAttribute('aria-pressed', String(state.clickLeaveMode));
+          if (state.clickLeaveMode) {
+            toggleLeaveBtn.className = 'px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-sky-600 hover:bg-sky-700 text-white border border-sky-700 transition flex items-center justify-center gap-2 shrink-0 cursor-pointer';
+            toggleLeaveDot.className = 'w-2.5 h-2.5 rounded-full bg-white';
+            helperText.textContent = 'Hızlı İzin Modu AÇIK: Bir personele tıkladığınızda seçili tarih için otomatik 1 gün izin eklenir/kaldırılır.';
+          } else {
+            toggleLeaveBtn.className = 'px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 transition flex items-center justify-center gap-2 shrink-0 cursor-pointer';
+            toggleLeaveDot.className = 'w-2.5 h-2.5 rounded-full bg-sky-400';
+            helperText.textContent = 'Kişi seçmeden işlem yapılmaz; önce personel seçin veya hızlı izin modunu kullanın.';
+          }
+        }
+
+        rosterGrid.innerHTML = EMPLOYEES.map((emp) => {
+          const isSelected = state.selectedEmployee === emp;
+          const isOnLeaveToday = selectedDayLeaves.some((l) => l.employee === emp);
+          const empHours = empTotals[emp].total;
+
+          let cardClass = 'bg-[#F8FAFC] hover:bg-slate-100 border-[#E2E8F0] text-[#0F172A]';
+          if (isSelected) {
+            cardClass = 'bg-sky-50 border-sky-500 ring-1 ring-sky-500 text-[#0F172A]';
+          } else if (isOnLeaveToday) {
+            cardClass = 'bg-amber-50/70 border-amber-300 text-[#0F172A]';
+          }
+
+          return `
+            <button
+              type="button"
+              data-employee="${escapeHtml(emp)}"
+              class="text-left p-3 rounded-xl border transition cursor-pointer flex flex-col justify-between gap-1.5 ${cardClass}"
+            >
+              <span class="text-xs font-bold leading-tight">${escapeHtml(emp)}</span>
+              <div class="flex items-center justify-between gap-1 text-[11px]">
+                <span class="font-semibold ${empHours > 0 ? 'text-emerald-700' : 'text-[#64748B]'}">${formatHours(empHours)} sa</span>
+                ${isOnLeaveToday ? '<span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 font-bold text-[10px]">İzinli</span>' : ''}
+              </div>
+            </button>
+          `;
+        }).join('');
+
+        const rosterSummary = document.getElementById('selected-roster-summary');
+        if (rosterSummary) {
+          rosterSummary.textContent = state.selectedEmployee
+            ? `Seçili kişi: ${state.selectedEmployee}`
+            : 'Seçili kişi: Seçim yapılmadı';
+        }
+
+        const btnTypeOvertime = document.getElementById('btn-type-overtime');
+        const btnTypeLeave = document.getElementById('btn-type-leave');
+        const overtimeSection = document.getElementById('overtime-section');
+        const leaveSection = document.getElementById('leave-section');
+
+        if (btnTypeOvertime && btnTypeLeave && overtimeSection && leaveSection) {
+          if (state.recordType === 'Mesai') {
+            btnTypeOvertime.className = 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold border transition cursor-pointer bg-emerald-600 text-white border-emerald-600';
+            btnTypeLeave.className = 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold border transition cursor-pointer bg-[#F8FAFC] text-[#475569] border-[#E2E8F0] hover:bg-slate-100';
+            overtimeSection.classList.remove('hidden');
+            leaveSection.classList.add('hidden');
+          } else {
+            btnTypeLeave.className = 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold border transition cursor-pointer bg-sky-600 text-white border-sky-600';
+            btnTypeOvertime.className = 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold border transition cursor-pointer bg-[#F8FAFC] text-[#475569] border-[#E2E8F0] hover:bg-slate-100';
+            leaveSection.classList.remove('hidden');
+            overtimeSection.classList.add('hidden');
+          }
+        }
+
+        const btnNormal = document.getElementById('btn-overtime-normal');
+        const btnSunday = document.getElementById('btn-overtime-sunday');
+        if (btnNormal && btnSunday) {
+          if (state.overtimeKind === 'Normal Mesai') {
+            btnNormal.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer bg-white text-emerald-700 border border-[#E2E8F0] shadow-sm';
+            btnSunday.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer text-[#475569] hover:text-[#0F172A]';
+          } else {
+            btnSunday.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer bg-white text-amber-700 border border-[#E2E8F0] shadow-sm';
+            btnNormal.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer text-[#475569] hover:text-[#0F172A]';
+          }
+        }
+
+        const activeCompany = normalizeCompany(state.overtimeCompany);
+        const btnCompanyEge = document.getElementById('btn-company-ege');
+        const btnCompanyEgesil = document.getElementById('btn-company-egesil');
+        if (btnCompanyEge && btnCompanyEgesil) {
+          if (activeCompany === 'EGE KİMYA') {
+            btnCompanyEge.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer bg-white text-sky-700 border border-[#E2E8F0] shadow-sm';
+            btnCompanyEgesil.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer text-[#475569] hover:text-[#0F172A]';
+          } else {
+            btnCompanyEgesil.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer bg-white text-indigo-700 border border-[#E2E8F0] shadow-sm';
+            btnCompanyEge.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer text-[#475569] hover:text-[#0F172A]';
+          }
+        }
+
+        const hoursGrid = document.getElementById('hours-grid');
+        if (hoursGrid) {
+          hoursGrid.innerHTML = [1, 2, 3, 4, 5, 6, 7, 8].map((h) => {
+            const active = Number(state.selectedHours) === h;
+            return `
+              <button
+                type="button"
+                data-hour="${h}"
+                class="py-2 rounded-xl text-xs sm:text-sm font-bold border transition cursor-pointer ${
+                  active
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : 'bg-[#F8FAFC] hover:bg-slate-100 text-[#0F172A] border-[#E2E8F0]'
+                }"
+              >
+                ${h}
+              </button>
+            `;
+          }).join('');
+        }
+
+        const hoursPill = document.getElementById('selected-hours-pill');
+        if (hoursPill) hoursPill.textContent = `${formatHours(state.selectedHours)} Saat`;
+        const halfVal = document.getElementById('half-step-value');
+        if (halfVal) halfVal.textContent = `${formatHours(state.selectedHours)} Saat`;
+        const halfBar = document.getElementById('half-step-bar');
+        if (halfBar) halfBar.classList.toggle('hidden', !state.halfStepVisible);
+
+        const editBanner = document.getElementById('edit-mode-banner');
+        const saveOvertimeBtn = document.getElementById('btn-save-overtime');
+        if (editBanner && saveOvertimeBtn) {
+          if (state.editingId) {
+            editBanner.classList.remove('hidden');
+            editBanner.classList.add('flex');
+            const editLbl = document.getElementById('edit-mode-label');
+            if (editLbl) editLbl.textContent = `Kayıt düzenleniyor: ${state.selectedEmployee || '-'}`;
+            saveOvertimeBtn.textContent = 'Mesai Kaydını Güncelle';
+          } else {
+            editBanner.classList.add('hidden');
+            editBanner.classList.remove('flex');
+            saveOvertimeBtn.textContent = 'Mesai Kaydet';
+          }
+        }
+
+        updateLeaveRangeSummary();
+        renderDayLeave();
+        renderMovements();
+        renderSummary();
+      }
+
+      // ============================================================
+      // 5. SEKME 2: MAAŞLAR (2X MESAİ ÜCRETİ)
+      // ============================================================
+      function ensureMonthPayroll(ym) {
+        if (!state.payrollByMonth[ym]) state.payrollByMonth[ym] = {};
+        EMPLOYEES.forEach((emp) => {
+          if (!state.payrollByMonth[ym][emp]) {
+            state.payrollByMonth[ym][emp] = { salary: 0, advance: 0 };
+          }
+        });
+        return state.payrollByMonth[ym];
+      }
+
+      function renderPayroll() {
+        const tbody = document.getElementById('payroll-tbody');
+        const tfoot = document.getElementById('payroll-tfoot');
+        if (!tbody || !tfoot) return;
+
+        const ym = state.activeMonth;
+        const monthPayroll = ensureMonthPayroll(ym);
+        const empTotals = getEmployeeMonthTotals(ym);
+        const baseHours = parseNumberTR(state.baseWorkHours) > 0 ? parseNumberTR(state.baseWorkHours) : 225;
+
+        const kpiMonth = document.getElementById('payroll-kpi-month-label');
+        if (kpiMonth) kpiMonth.textContent = formatMonthLabel(ym);
+        const tblMonth = document.getElementById('payroll-table-month-label');
+        if (tblMonth) tblMonth.textContent = formatMonthLabel(ym);
+        const baseLbl = document.getElementById('payroll-base-hours-label');
+        if (baseLbl) baseLbl.textContent = `${formatHours(baseHours)} sa`;
+        const baseInput = document.getElementById('monthly-base-hours-input');
+        if (baseInput && document.activeElement !== baseInput) baseInput.value = formatHours(baseHours);
+
+        let totalBase = 0;
+        let totalAdvance = 0;
+        let totalOvertimePay = 0;
+        let totalOvertimeHours = 0;
+        let totalNet = 0;
+
+        tbody.innerHTML = EMPLOYEES.map((emp) => {
+          const entry = monthPayroll[emp];
+          const salary = parseNumberTR(entry.salary);
+          const advance = parseNumberTR(entry.advance);
+          const hourlyRate = baseHours > 0 ? salary / baseHours : 0;
+          const otHours = empTotals[emp].total || 0;
+          const otPay = hourlyRate * 2 * otHours;
+          const netPay = salary + otPay - advance;
+
+          totalBase += salary;
+          totalAdvance += advance;
+          totalOvertimePay += otPay;
+          totalOvertimeHours += otHours;
+          totalNet += netPay;
+
+          return `
+            <tr class="hover:bg-[#F8FAFC]">
+              <td class="py-3 px-4 font-semibold text-[#0F172A] whitespace-nowrap">${escapeHtml(emp)}</td>
+              <td class="py-2.5 px-3 text-right">
+                <input
+                  type="text"
+                  inputmode="decimal"
+                  data-payroll-field="salary"
+                  data-payroll-emp="${escapeHtml(emp)}"
+                  value="${salary > 0 ? String(salary).replace('.', ',') : ''}"
+                  placeholder="0"
+                  class="grid-input w-28 sm:w-32 px-2.5 py-1.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-right text-sm font-semibold text-[#0F172A]"
+                />
+              </td>
+              <td class="py-3 px-3 text-right font-medium text-[#475569] whitespace-nowrap">${formatCurrency(hourlyRate)}</td>
+              <td class="py-3 px-3 text-right font-semibold text-emerald-700 whitespace-nowrap">${formatHours(otHours)} sa</td>
+              <td class="py-2.5 px-3 text-right">
+                <input
+                  type="text"
+                  inputmode="decimal"
+                  data-payroll-field="advance"
+                  data-payroll-emp="${escapeHtml(emp)}"
+                  value="${advance > 0 ? String(advance).replace('.', ',') : ''}"
+                  placeholder="0"
+                  class="grid-input w-24 sm:w-28 px-2.5 py-1.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-right text-sm font-semibold text-amber-700"
+                />
+              </td>
+              <td class="py-3 px-3 text-right font-semibold text-emerald-700 whitespace-nowrap">${formatCurrency(otPay)}</td>
+              <td class="py-3 px-4 text-right font-bold text-sky-700 whitespace-nowrap">${formatCurrency(netPay)}</td>
+            </tr>
+          `;
+        }).join('');
+
+        const kpiBase = document.getElementById('payroll-kpi-base');
+        if (kpiBase) kpiBase.textContent = formatCurrency(totalBase);
+        const kpiAdv = document.getElementById('payroll-kpi-advance');
+        if (kpiAdv) kpiAdv.textContent = formatCurrency(totalAdvance);
+        const kpiOt = document.getElementById('payroll-kpi-overtime');
+        if (kpiOt) kpiOt.textContent = formatCurrency(totalOvertimePay);
+        const kpiHint = document.getElementById('payroll-kpi-hours-hint');
+        if (kpiHint) kpiHint.textContent = `${formatHours(totalOvertimeHours)} sa mesai (2x)`;
+        const kpiNet = document.getElementById('payroll-kpi-net');
+        if (kpiNet) kpiNet.textContent = formatCurrency(totalNet);
+
+        tfoot.innerHTML = `
+          <tr>
+            <td class="py-3 px-4">GENEL TOPLAM</td>
+            <td class="py-3 px-3 text-right">${formatCurrency(totalBase)}</td>
+            <td class="py-3 px-3 text-right text-[#64748B]">-</td>
+            <td class="py-3 px-3 text-right text-emerald-700">${formatHours(totalOvertimeHours)} sa</td>
+            <td class="py-3 px-3 text-right text-amber-700">${formatCurrency(totalAdvance)}</td>
+            <td class="py-3 px-3 text-right text-emerald-700">${formatCurrency(totalOvertimePay)}</td>
+            <td class="py-3 px-4 text-right text-sky-700">${formatCurrency(totalNet)}</td>
+          </tr>
+        `;
+      }
+
+      // ============================================================
+      // 6. SEKME 3 & 4: EGE KİMYA & EGESİL (25→25 + GÜNLÜK KAYIT)
+      // ============================================================
+      function getCompanyConfig(companyOrKey) {
+        if (companyOrKey === 'ege' || companyOrKey === 'EGE KİMYA') return STORE_CONFIG['EGE KİMYA'];
+        if (companyOrKey === 'egesil' || companyOrKey === 'EGESİL') return STORE_CONFIG['EGESİL'];
+        return STORE_CONFIG[normalizeCompany(companyOrKey)] || STORE_CONFIG['EGE KİMYA'];
+      }
+
+      // 25→25 penceresine ek olarak aktif aydaki firma dışı mesai tarihlerini de dahil eder
+      function getCompanyPeriodDates(ym, companyName) {
+        const targetCompany = normalizeCompany(companyName);
+        const dateSet = new Set(get25to25Dates(ym));
+
+        state.records.forEach((r) => {
+          if (!isOvertimeRecord(r)) return;
+          if (normalizeCompany(r.company) !== targetCompany) return;
+          const iso = normalizeDateISO(r.date);
+          if (/^\d{4}-\d{2}-\d{2}$/.test(iso) && iso.startsWith(ym)) {
+            dateSet.add(iso);
+          }
+        });
+
+        return Array.from(dateSet).sort();
+      }
+
+      function ensurePeriodRows(ym, companyName) {
+        const targetYM = ym || state.activeMonth;
+        const comp = normalizeCompany(companyName);
+        if (!state.companyRowsByMonth[comp]) state.companyRowsByMonth[comp] = {};
+        if (!state.companyRowsByMonth[comp][targetYM]) state.companyRowsByMonth[comp][targetYM] = {};
+
+        const dates = getCompanyPeriodDates(targetYM, comp);
+        const rowsMap = state.companyRowsByMonth[comp][targetYM];
+
+        dates.forEach((iso) => {
+          if (!rowsMap[iso] || typeof rowsMap[iso] !== 'object') {
+            rowsMap[iso] = {
+              date: iso,
+              employeeCount: 12,
+              dailyHalf: 0,
+              dailyHalfManualOverride: false,
+              glass: 0,
+              broom: 0,
+              annualLeaveSubstitute: 0,
+              selim: 0,
+              otherOvertime: 0,
+              otherNote: '',
+              recordedDailyOvertime: 0,
+              dailyOvertime: 0,
+            };
+          } else {
+            rowsMap[iso].date = iso;
+          }
+        });
+
+        return { dates, rowsMap };
+      }
+
+      function getSyncedVardiyaForDate(iso, companyName) {
+        const targetCompany = normalizeCompany(companyName);
+        const targetDate = normalizeDateISO(iso);
+        const recs = state.records.filter((r) => {
+          if (!isOvertimeRecord(r)) return false;
+          return normalizeDateISO(r.date) === targetDate && normalizeCompany(r.company) === targetCompany;
+        });
+
+        let total = 0;
+        const hourItems = [];
+        recs.forEach((r) => {
+          const h = parseNumberTR(r.hours);
+          if (h > 0) {
+            total += h;
+            hourItems.push(`${formatHours(h)} sa`);
+          }
+        });
+
+        return {
+          total,
+          count: recs.length,
+          hourItems,
+          summaryText: hourItems.join(', '),
+        };
+      }
+
+      // 0,5 mesai kutucuğunun efektif değeri: manuel override varsa onu, yoksa senkron mesaiyi kullanır
+      function getEffectiveDailyHalf(row, syncedTotal) {
+        if (row && row.dailyHalfManualOverride) {
+          return Math.max(0, parseNumberTR(row.dailyHalf));
+        }
+        const manualVal = parseNumberTR(row && row.dailyHalf);
+        const syncedVal = parseNumberTR(syncedTotal);
+        if (syncedVal > 0 && manualVal === 0) {
+          return syncedVal;
+        }
+        return manualVal;
+      }
+
+      function computeRowTotal(row, iso, companyName) {
+        const syncedTotal = getSyncedVardiyaForDate(iso, companyName).total;
+        const effectiveHalf = getEffectiveDailyHalf(row, syncedTotal);
+        const manualRest =
+          parseNumberTR(row.glass) +
+          parseNumberTR(row.broom) +
+          parseNumberTR(row.annualLeaveSubstitute) +
+          parseNumberTR(row.selim) +
+          parseNumberTR(row.otherOvertime);
+        const manualPart = row && row.dailyHalfManualOverride
+          ? effectiveHalf + manualRest
+          : (syncedTotal > 0 ? manualRest : effectiveHalf + manualRest);
+        return Math.round((manualPart + syncedTotal) * 100) / 100;
+      }
+
+      function syncDailyOvertimeRecords(companyOrKey, ym) {
+        const cfg = getCompanyConfig(companyOrKey);
+        const targetYM = ym || state.activeMonth;
+        const { dates, rowsMap } = ensurePeriodRows(targetYM, cfg.companyName);
+
+        if (!state.dailyOvertimeRecords[cfg.companyName]) {
+          state.dailyOvertimeRecords[cfg.companyName] = {};
+        }
+
+        const companyDailyMap = state.dailyOvertimeRecords[cfg.companyName];
+        dates.forEach((iso) => {
+          const row = rowsMap[iso];
+          const synced = getSyncedVardiyaForDate(iso, cfg.companyName);
+          const effectiveHalf = getEffectiveDailyHalf(row, synced.total);
+          const manualRest =
+            parseNumberTR(row.glass) +
+            parseNumberTR(row.broom) +
+            parseNumberTR(row.annualLeaveSubstitute) +
+            parseNumberTR(row.selim) +
+            parseNumberTR(row.otherOvertime);
+          const manual = row && row.dailyHalfManualOverride
+            ? effectiveHalf + manualRest
+            : (synced.total > 0 ? manualRest : effectiveHalf + manualRest);
+          const total = Math.round((manual + synced.total) * 100) / 100;
+
+          row.daily05 = effectiveHalf;
+          row.recordedDailyOvertime = total;
+          row.dailyOvertime = total;
+          companyDailyMap[iso] = {
+            date: iso,
+            company: cfg.companyName,
+            totalHours: total,
+            shiftHours: Math.round(synced.total * 100) / 100,
+            manualHours: Math.round(manual * 100) / 100,
+            daily05: effectiveHalf,
+            updatedAt: Date.now(),
+          };
+        });
+      }
+
+      function syncAllDailyOvertimeRecords(ym) {
+        syncDailyOvertimeRecords('EGE KİMYA', ym);
+        syncDailyOvertimeRecords('EGESİL', ym);
+      }
+
+      function updateCompanySummaryOnly(companyOrKey) {
+        const cfg = getCompanyConfig(companyOrKey);
+        const ym = state.activeMonth;
+        syncDailyOvertimeRecords(cfg.companyName, ym);
+        const { dates, rowsMap } = ensurePeriodRows(ym, cfg.companyName);
+
+        let sumEmployees = 0, sumHalfBox = 0, sumGlass = 0, sumBroom = 0;
+        let sumAnnual = 0, sumSelim = 0, sumOther = 0, sumManual = 0;
+        let sumSynced = 0, sumSyncedCount = 0, sumRecordedDaily = 0;
+        let recordedDaysCount = 0, grandTotal = 0;
+
+        dates.forEach((iso) => {
+          const row = rowsMap[iso];
+          const synced = getSyncedVardiyaForDate(iso, cfg.companyName);
+          const effectiveHalf = getEffectiveDailyHalf(row, synced.total);
+          const manualRest =
+            parseNumberTR(row.glass) +
+            parseNumberTR(row.broom) +
+            parseNumberTR(row.annualLeaveSubstitute) +
+            parseNumberTR(row.selim) +
+            parseNumberTR(row.otherOvertime);
+          const manual = row && row.dailyHalfManualOverride
+            ? effectiveHalf + manualRest
+            : (synced.total > 0 ? manualRest : effectiveHalf + manualRest);
+          const rt = Math.round((manual + synced.total) * 100) / 100;
+          const recordedVal = parseNumberTR(row.recordedDailyOvertime);
+
+          sumEmployees += parseNumberTR(row.employeeCount);
+          sumHalfBox += effectiveHalf;
+          sumGlass += parseNumberTR(row.glass);
+          sumBroom += parseNumberTR(row.broom);
+          sumAnnual += parseNumberTR(row.annualLeaveSubstitute);
+          sumSelim += parseNumberTR(row.selim);
+          sumOther += parseNumberTR(row.otherOvertime);
+          sumManual += manual;
+          sumSynced += synced.total;
+          sumSyncedCount += synced.count;
+          sumRecordedDaily += recordedVal;
+          if (recordedVal > 0) recordedDaysCount += 1;
+          grandTotal += rt;
+
+          const halfInput = document.querySelector(`input[data-company-key="${cfg.key}"][data-date="${iso}"][data-field="dailyHalf"]`);
+          if (halfInput && document.activeElement !== halfInput) {
+            halfInput.value = effectiveHalf > 0 ? `${formatHours(effectiveHalf)} sa` : '';
+          }
+
+          const dailyCell = document.getElementById(`${cfg.prefix}-row-daily-${iso}`);
+          if (dailyCell) {
+            dailyCell.innerHTML = recordedVal > 0
+              ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-800 border border-sky-200">${formatHours(recordedVal)} sa <span class="text-[9px] uppercase">Kayıtlı</span></span>`
+              : `<span class="text-[#94A3B8] text-xs">0 sa</span>`;
+          }
+
+          const rowTotalCell = document.getElementById(`${cfg.prefix}-row-total-${iso}`);
+          if (rowTotalCell) {
+            rowTotalCell.textContent = `${formatHours(rt)} sa`;
+          }
+        });
+
+        const elRows = document.getElementById(`${cfg.prefix}-kpi-row-count`);
+        if (elRows) elRows.textContent = `${dates.length} Gün`;
+        const elRecDays = document.getElementById(`${cfg.prefix}-kpi-recorded-days`);
+        if (elRecDays) elRecDays.textContent = `${recordedDaysCount} gün kayıtlı`;
+        const elRecDaily = document.getElementById(`${cfg.prefix}-kpi-recorded-daily`);
+        if (elRecDaily) elRecDaily.textContent = `${formatHours(sumRecordedDaily)} sa`;
+        const elHalfDet = document.getElementById(`${cfg.prefix}-kpi-half-detail`);
+        if (elHalfDet) elHalfDet.textContent = `0,5 mesai: ${formatHours(sumHalfBox)} sa`;
+        const elSynced = document.getElementById(`${cfg.prefix}-kpi-synced`);
+        if (elSynced) elSynced.textContent = `${formatHours(sumSynced)} sa`;
+        const elSyncedDet = document.getElementById(`${cfg.prefix}-kpi-synced-detail`);
+        if (elSyncedDet) elSyncedDet.textContent = `${sumSyncedCount} kayıt senkron`;
+        const elGrand = document.getElementById(`${cfg.prefix}-kpi-grand-total`);
+        if (elGrand) elGrand.textContent = `${formatHours(grandTotal)} sa`;
+        const elOther = document.getElementById(`${cfg.prefix}-kpi-other-detail`);
+        if (elOther) elOther.textContent = `Manuel: ${formatHours(sumManual)} sa`;
+
+        const tfoot = document.getElementById(`${cfg.prefix}-tfoot`);
+        if (tfoot) {
+          tfoot.innerHTML = `
+            <tr>
+              <td class="py-3 px-3 whitespace-nowrap">DÖNEM TOPLAMI (${dates.length} gün)</td>
+              <td class="py-3 px-2 text-center text-[#475569]">${formatHours(sumEmployees)}</td>
+              <td class="py-3 px-2 text-center text-sky-700 bg-sky-50/50">${formatHours(sumHalfBox)} sa</td>
+              <td class="py-3 px-2 text-center text-amber-700">${formatHours(sumGlass)}</td>
+              <td class="py-3 px-2 text-center text-amber-700">${formatHours(sumBroom)}</td>
+              <td class="py-3 px-2 text-center text-indigo-700">${formatHours(sumAnnual)}</td>
+              <td class="py-3 px-2 text-center text-indigo-700">${formatHours(sumSelim)}</td>
+              <td class="py-3 px-2 text-center text-indigo-700">${formatHours(sumOther)}</td>
+              <td class="py-3 px-3 text-[#64748B] font-normal text-xs">Tüm satırların toplamı</td>
+              <td class="py-3 px-3 text-center text-emerald-700 bg-emerald-50/70">${formatHours(sumSynced)} sa</td>
+              <td class="py-3 px-3 text-center text-sky-800 bg-sky-50/70">${formatHours(sumRecordedDaily)} sa</td>
+              <td class="py-3 px-3 text-right text-[#0F172A] font-bold whitespace-nowrap">${formatHours(grandTotal)} sa</td>
+            </tr>
+          `;
+        }
+      }
+
+      function renderCompanyTab(companyOrKey) {
+        const cfg = getCompanyConfig(companyOrKey);
+        const tbody = document.getElementById(`${cfg.prefix}-tbody`);
+        if (!tbody) return;
+
+        const ym = state.activeMonth;
+        syncDailyOvertimeRecords(cfg.companyName, ym);
+        const { dates, rowsMap } = ensurePeriodRows(ym, cfg.companyName);
+
+        const rangeLbl = document.getElementById(`${cfg.prefix}-range-label`);
+        if (rangeLbl && dates.length > 0) {
+          rangeLbl.textContent = `${formatDateTR(dates[0])} – ${formatDateTR(dates[dates.length - 1])}`;
+        }
+
+        tbody.innerHTML = dates.map((iso) => {
+          const row = rowsMap[iso];
+          const sunday = isSundayISO(iso);
+          const dayName = getDayNameTR(iso);
+          const synced = getSyncedVardiyaForDate(iso, cfg.companyName);
+          const rowTotal = computeRowTotal(row, iso, cfg.companyName);
+          const recordedVal = parseNumberTR(row.recordedDailyOvertime);
+          const effectiveHalf = getEffectiveDailyHalf(row, synced.total);
+          const halfBoxValue = effectiveHalf > 0 ? `${formatHours(effectiveHalf)} sa` : '';
+          const numVal = (v) => (v !== undefined && v !== null && v !== '' && Number(v) !== 0 ? String(v).replace('.', ',') : '');
+
+          const dateInlineBadges = synced.hourItems.length > 0
+            ? `<div class="inline-flex flex-wrap items-center gap-1">${synced.hourItems.map((item) => `<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 whitespace-nowrap">${escapeHtml(item)}</span>`).join('')}</div>`
+            : '';
+
+          const syncedBadge = synced.total > 0
+            ? `<div class="inline-flex flex-col items-center gap-1">
+                 <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">${formatHours(synced.total)} Saat</span>
+                 ${synced.hourItems.length > 1
+                   ? `<div class="flex flex-wrap items-center justify-center gap-1">${synced.hourItems.map((item) => `<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold">${escapeHtml(item)}</span>`).join('')}</div>`
+                   : ''}
+               </div>`
+            : `<span class="text-[#94A3B8] text-xs">-</span>`;
+
+          const dailyRecordedBadge = recordedVal > 0
+            ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-800 border border-sky-200">${formatHours(recordedVal)} sa <span class="text-[9px] uppercase">Kayıtlı</span></span>`
+            : `<span class="text-[#94A3B8] text-xs">0 sa</span>`;
+
+          return `
+            <tr class="${sunday ? 'bg-amber-50/50 hover:bg-amber-50/80' : 'hover:bg-[#F8FAFC]'}">
+              <td class="py-2 px-3 whitespace-nowrap">
+                <div class="flex items-center flex-wrap gap-1.5">
+                  <span class="font-semibold text-[#0F172A]">${formatDateTR(iso)}</span>
+                  ${dateInlineBadges}
+                </div>
+                <div class="text-[11px] font-medium ${sunday ? 'text-amber-700 font-bold' : 'text-[#64748B]'}">${dayName}</div>
+              </td>
+              <td class="py-2 px-2 text-center">
+                <input type="number" min="0" step="1" data-company-key="${cfg.key}" data-date="${iso}" data-field="employeeCount" value="${row.employeeCount ?? 12}" class="grid-input w-16 px-2 py-1.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-center text-xs sm:text-sm font-semibold text-[#0F172A]" />
+              </td>
+              <td class="py-2 px-2 text-center bg-sky-50/30">
+                <input type="text" inputmode="decimal" data-company-key="${cfg.key}" data-date="${iso}" data-field="dailyHalf" value="${escapeHtml(halfBoxValue)}" placeholder="0" class="grid-input w-24 px-2 py-1.5 rounded-lg ${synced.total > 0 && !row.dailyHalfManualOverride ? 'bg-sky-50 border-sky-300 font-bold text-sky-800' : 'bg-white border-[#E2E8F0] font-semibold text-sky-700'} border text-center text-xs sm:text-sm" />
+              </td>
+              <td class="py-2 px-2 text-center">
+                <input type="text" inputmode="decimal" data-company-key="${cfg.key}" data-date="${iso}" data-field="glass" value="${numVal(row.glass)}" placeholder="0" class="grid-input w-16 px-2 py-1.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-center text-xs sm:text-sm font-medium text-[#0F172A]" />
+              </td>
+              <td class="py-2 px-2 text-center">
+                <input type="text" inputmode="decimal" data-company-key="${cfg.key}" data-date="${iso}" data-field="broom" value="${numVal(row.broom)}" placeholder="0" class="grid-input w-16 px-2 py-1.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-center text-xs sm:text-sm font-medium text-[#0F172A]" />
+              </td>
+              <td class="py-2 px-2 text-center">
+                <input type="text" inputmode="decimal" data-company-key="${cfg.key}" data-date="${iso}" data-field="annualLeaveSubstitute" value="${numVal(row.annualLeaveSubstitute)}" placeholder="0" class="grid-input w-16 px-2 py-1.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-center text-xs sm:text-sm font-medium text-[#0F172A]" />
+              </td>
+              <td class="py-2 px-2 text-center">
+                <input type="text" inputmode="decimal" data-company-key="${cfg.key}" data-date="${iso}" data-field="selim" value="${numVal(row.selim)}" placeholder="0" class="grid-input w-16 px-2 py-1.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-center text-xs sm:text-sm font-medium text-[#0F172A]" />
+              </td>
+              <td class="py-2 px-2 text-center">
+                <input type="text" inputmode="decimal" data-company-key="${cfg.key}" data-date="${iso}" data-field="otherOvertime" value="${numVal(row.otherOvertime)}" placeholder="0" class="grid-input w-16 px-2 py-1.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-center text-xs sm:text-sm font-medium text-[#0F172A]" />
+              </td>
+              <td class="py-2 px-3">
+                <input type="text" data-company-key="${cfg.key}" data-date="${iso}" data-field="otherNote" value="${escapeHtml(row.otherNote || '')}" placeholder="Açıklama yazın..." class="grid-input w-full min-w-[160px] px-2.5 py-1.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-xs sm:text-sm text-[#0F172A]" />
+              </td>
+              <td class="py-2 px-3 text-center bg-emerald-50/40 whitespace-nowrap">${syncedBadge}</td>
+              <td id="${cfg.prefix}-row-daily-${iso}" class="py-2 px-3 text-center bg-sky-50/40 whitespace-nowrap">${dailyRecordedBadge}</td>
+              <td id="${cfg.prefix}-row-total-${iso}" class="py-2 px-3 text-right font-bold text-[#0F172A] whitespace-nowrap">${formatHours(rowTotal)} sa</td>
+            </tr>
+          `;
+        }).join('');
+
+        updateCompanySummaryOnly(cfg.companyName);
+      }
+
+      window.renderActiveTab = function (tabKey) {
+        const normalized = window.normalizeTabKey(tabKey);
+        state.activeTab = normalized;
+        try {
+          syncAllDailyOvertimeRecords(state.activeMonth);
+        } catch (e) {
+          console.error('Günlük mesai senkron hatası:', e);
+        }
+
+        if (normalized === 'shift') {
+          renderShiftView();
+        } else if (normalized === 'payroll') {
+          renderPayroll();
+        } else if (normalized === 'ege-kimya') {
+          renderCompanyTab('EGE KİMYA');
+        } else if (normalized === 'egesil') {
+          renderCompanyTab('EGESİL');
+        }
+      };
+
+      function renderAll() {
+        syncAllDailyOvertimeRecords(state.activeMonth);
+        renderShiftView();
+        renderPayroll();
+        renderCompanyTab('EGE KİMYA');
+        renderCompanyTab('EGESİL');
+      }
+
+      function safeRenderAll() {
+        try {
+          renderAll();
+        } catch (err) {
+          console.error('Render hatası:', err);
+          showToast('Görünüm güncellenirken bir uyarı oluştu.', 'warning');
+        }
+      }
+
+      // ============================================================
+      // 7. DIŞA AKTARMA (EXCEL, CSV, JSON) & YEDEKLEME
+      // ============================================================
+      function downloadBlob(content, filename, mimeType) {
+        const blob = new Blob([content], { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      function appendCompanyCSVSection(lines, companyName, ym) {
+        const cfg = getCompanyConfig(companyName);
+        syncDailyOvertimeRecords(cfg.companyName, ym);
+        const { dates, rowsMap } = ensurePeriodRows(ym, cfg.companyName);
+        lines.push('');
+        lines.push(`"${cfg.companyName} (${formatDateTR(dates[0])} - ${formatDateTR(dates[dates.length - 1])})"`);
+        lines.push('"Gun";"Gun Adi";"Calisan Sayisi";"Gunluk 0,5 Mesailer";"Cam";"Supurge";"Yillik Izin Yerine";"Selim";"Diger Mesai";"Diger Mesai Aciklama";"Vardiya Mesaisi (Oto)";"Vardiya Detay";"Gunluk Mesai (Kayitli)";"Toplam Mesai"');
+        dates.forEach((iso) => {
+          const r = rowsMap[iso];
+          const synced = getSyncedVardiyaForDate(iso, cfg.companyName);
+          const effectiveHalf = getEffectiveDailyHalf(r, synced.total);
+          lines.push([
+            `"${formatDateTR(iso)}"`,
+            `"${getDayNameTR(iso)}"`,
+            r.employeeCount ?? 12,
+            formatHours(effectiveHalf),
+            formatHours(r.glass),
+            formatHours(r.broom),
+            formatHours(r.annualLeaveSubstitute),
+            formatHours(r.selim),
+            formatHours(r.otherOvertime),
+            `"${(r.otherNote || '').replace(/"/g, '""')}"`,
+            formatHours(synced.total),
+            `"${synced.summaryText.replace(/"/g, '""')}"`,
+            formatHours(r.recordedDailyOvertime),
+            formatHours(computeRowTotal(r, iso, cfg.companyName)),
+          ].join(';'));
+        });
+      }
+
+      function exportCSV() {
+        const ym = state.activeMonth;
+        const empTotals = getEmployeeMonthTotals(ym);
+        const monthPayroll = ensureMonthPayroll(ym);
+        const baseHours = parseNumberTR(state.baseWorkHours) > 0 ? parseNumberTR(state.baseWorkHours) : 225;
+        const monthRecords = getMonthRecords(ym).filter(isOvertimeRecord);
+
+        const lines = [
+          `"VARDIYA VE MESAI IZIN TAKIBI - KIBAR KARDESLER (${formatMonthLabel(ym)})"`,
+          '',
+          '"AY SONU OZET VE MAAS BORDROSU"',
+          '"Personel";"Normal Mesai (Saat)";"Pazar Mesaisi (Saat)";"Toplam Mesai (Saat)";"Izin Gunu";"Maas";"Saatlik Ucret";"Avans";"Mesai Ucreti (2x)";"Net Odenecek"',
+        ];
+
+        EMPLOYEES.forEach((emp) => {
+          const t = empTotals[emp];
+          const p = monthPayroll[emp];
+          const salary = parseNumberTR(p.salary);
+          const advance = parseNumberTR(p.advance);
+          const hourly = baseHours > 0 ? salary / baseHours : 0;
+          const otPay = hourly * 2 * t.total;
+          const net = salary + otPay - advance;
+          lines.push([
+            `"${emp}"`,
+            formatHours(t.normal),
+            formatHours(t.sunday),
+            formatHours(t.total),
+            t.leaveDays,
+            salary.toFixed(2).replace('.', ','),
+            hourly.toFixed(2).replace('.', ','),
+            advance.toFixed(2).replace('.', ','),
+            otPay.toFixed(2).replace('.', ','),
+            net.toFixed(2).replace('.', ','),
+          ].join(';'));
+        });
+
+        lines.push('');
+        lines.push('"VARDIYA MESAI KAYITLARI (FIRMA BAZLI)"');
+        lines.push('"Tarih";"Personel";"Firma";"Mesai Turu";"Saat";"Not"');
+        monthRecords.forEach((r) => {
+          lines.push([
+            `"${formatDateTR(r.date)}"`,
+            `"${r.employee}"`,
+            `"${normalizeCompany(r.company)}"`,
+            `"${r.overtimeKind || 'Normal Mesai'}"`,
+            formatHours(r.hours),
+            `"${(r.note || '').replace(/"/g, '""')}"`,
+          ].join(';'));
+        });
+
+        appendCompanyCSVSection(lines, 'EGE KİMYA', ym);
+        appendCompanyCSVSection(lines, 'EGESİL', ym);
+
+        downloadBlob('\uFEFF' + lines.join('\r\n'), `kibar-kardesler-${ym}.csv`, 'text/csv;charset=utf-8;');
+        showToast('CSV dosyası indirildi.', 'success');
+      }
+
+      function buildCompanyXLSTable(companyName, ym) {
+        const cfg = getCompanyConfig(companyName);
+        syncDailyOvertimeRecords(cfg.companyName, ym);
+        const { dates, rowsMap } = ensurePeriodRows(ym, cfg.companyName);
+        const rows = dates.map((iso) => {
+          const r = rowsMap[iso];
+          const synced = getSyncedVardiyaForDate(iso, cfg.companyName);
+          const effectiveHalf = getEffectiveDailyHalf(r, synced.total);
+          return `<tr>
+            <td>${formatDateTR(iso)}</td>
+            <td>${getDayNameTR(iso)}</td>
+            <td>${r.employeeCount ?? 12}</td>
+            <td>${formatHours(effectiveHalf)}</td>
+            <td>${formatHours(r.glass)}</td>
+            <td>${formatHours(r.broom)}</td>
+            <td>${formatHours(r.annualLeaveSubstitute)}</td>
+            <td>${formatHours(r.selim)}</td>
+            <td>${formatHours(r.otherOvertime)}</td>
+            <td>${escapeHtml(r.otherNote || '')}</td>
+            <td>${formatHours(synced.total)}</td>
+            <td>${escapeHtml(synced.summaryText)}</td>
+            <td>${formatHours(r.recordedDailyOvertime)}</td>
+            <td>${formatHours(computeRowTotal(r, iso, cfg.companyName))}</td>
+          </tr>`;
+        }).join('');
+
+        return `
+          <h3>${cfg.companyName} (${formatDateTR(dates[0])} – ${formatDateTR(dates[dates.length - 1])})</h3>
+          <table border="1" cellspacing="0" cellpadding="4">
+            <thead>
+              <tr>
+                <th>Tarih</th><th>Gün</th><th>Çalışan Sayısı</th><th>Günlük 0,5 Mesailer</th><th>Cam</th>
+                <th>Süpürge</th><th>Yıllık İzin Yerine</th><th>Selim</th><th>Diğer Mesai</th><th>Diğer Mesai Açıklama</th>
+                <th>Vardiya Mesaisi (Oto)</th><th>Vardiya Detay</th><th>Günlük Mesai (Kayıtlı)</th><th>Toplam Mesai</th>
+              </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        `;
+      }
+
+      function exportXLS() {
+        const ym = state.activeMonth;
+        const empTotals = getEmployeeMonthTotals(ym);
+        const monthPayroll = ensureMonthPayroll(ym);
+        const baseHours = parseNumberTR(state.baseWorkHours) > 0 ? parseNumberTR(state.baseWorkHours) : 225;
+        const monthRecords = getMonthRecords(ym).filter(isOvertimeRecord);
+
+        const summaryRows = EMPLOYEES.map((emp) => {
+          const t = empTotals[emp];
+          const p = monthPayroll[emp];
+          const salary = parseNumberTR(p.salary);
+          const advance = parseNumberTR(p.advance);
+          const hourly = baseHours > 0 ? salary / baseHours : 0;
+          const otPay = hourly * 2 * t.total;
+          const net = salary + otPay - advance;
+          return `<tr>
+            <td>${escapeHtml(emp)}</td>
+            <td>${formatHours(t.normal)}</td>
+            <td>${formatHours(t.sunday)}</td>
+            <td>${formatHours(t.total)}</td>
+            <td>${t.leaveDays}</td>
+            <td>${formatCurrency(salary)}</td>
+            <td>${formatCurrency(hourly)}</td>
+            <td>${formatCurrency(advance)}</td>
+            <td>${formatCurrency(otPay)}</td>
+            <td>${formatCurrency(net)}</td>
+          </tr>`;
+        }).join('');
+
+        const recordRows = monthRecords.map((r) => `<tr>
+          <td>${formatDateTR(r.date)}</td>
+          <td>${escapeHtml(r.employee)}</td>
+          <td>${escapeHtml(normalizeCompany(r.company))}</td>
+          <td>${escapeHtml(r.overtimeKind || 'Normal Mesai')}</td>
+          <td>${formatHours(r.hours)} sa</td>
+          <td>${escapeHtml(r.note || '')}</td>
+        </tr>`).join('');
+
+        const html = `
+          <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+          <head><meta charset="UTF-8" /></head>
+          <body>
+            <h3>VARDIYA VE MESAİ İZİN TAKİBİ (KİBAR KARDEŞLER) — ${formatMonthLabel(ym)}</h3>
+            <table border="1" cellspacing="0" cellpadding="4">
+              <thead>
+                <tr>
+                  <th>Personel</th><th>Normal Mesai (sa)</th><th>Pazar Mesaisi (sa)</th><th>Toplam Mesai (sa)</th><th>İzin Günü</th>
+                  <th>1) Maaş</th><th>Saatlik Ücret</th><th>2) Avans</th><th>3) Mesai Ücreti (2x)</th><th>Net Ödenecek</th>
+                </tr>
+              </thead>
+              <tbody>${summaryRows}</tbody>
+            </table>
+            <br />
+            <h3>Vardiya Mesai Kayıtları (Firma Bazlı)</h3>
+            <table border="1" cellspacing="0" cellpadding="4">
+              <thead>
+                <tr><th>Tarih</th><th>Personel</th><th>Firma</th><th>Mesai Türü</th><th>Saat</th><th>Not</th></tr>
+              </thead>
+              <tbody>${recordRows}</tbody>
+            </table>
+            <br />
+            ${buildCompanyXLSTable('EGE KİMYA', ym)}
+            <br />
+            ${buildCompanyXLSTable('EGESİL', ym)}
+          </body></html>
+        `;
+
+        downloadBlob('\uFEFF' + html, `kibar-kardesler-${ym}.xls`, 'application/vnd.ms-excel;charset=utf-8;');
+        showToast('Excel (.xls) dosyası indirildi.', 'success');
+      }
+
+      // ============================================================
+      // 8. OLAY DİNLEYİCİLERİ & BAŞLATMA
+      // ============================================================
+      function bindTabListeners() {
+        const directButtons = [
+          { id: 'tab-btn-shift', key: 'shift' },
+          { id: 'tab-btn-payroll', key: 'payroll' },
+          { id: 'tab-btn-ege-kimya', key: 'ege-kimya' },
+          { id: 'tab-btn-egesil', key: 'egesil' },
+        ];
+
+        directButtons.forEach((item) => {
+          const btn = document.getElementById(item.id);
+          if (btn) {
+            btn.addEventListener('click', (e) => {
+              e.preventDefault();
+              window.switchAppTab(item.key);
+            });
+          }
+        });
+
+        document.addEventListener('click', (e) => {
+          const target = e.target.closest('[data-tab-target], #tab-btn-shift, #tab-btn-payroll, #tab-btn-ege-kimya, #tab-btn-egesil');
+          if (!target) return;
+          e.preventDefault();
+          const key = target.getAttribute('data-tab-target') || target.id.replace('tab-btn-', '');
+          window.switchAppTab(key);
+        });
+      }
+
+      function bindEvents() {
+        bindTabListeners();
+
+        const monthPicker = document.getElementById('month-picker');
+        const recordDate = document.getElementById('record-date');
+        monthPicker.value = state.activeMonth || DEFAULT_MONTH;
+        recordDate.value = state.selectedDate || DEFAULT_DATE;
+
+        monthPicker.addEventListener('change', (e) => {
+          state.activeMonth = e.target.value || DEFAULT_MONTH;
+          if (!state.selectedDate.startsWith(state.activeMonth)) {
+            state.selectedDate = `${state.activeMonth}-25`;
+            recordDate.value = state.selectedDate;
+          }
+          saveState();
+          safeRenderAll();
+        });
+
+        recordDate.addEventListener('change', (e) => {
+          state.selectedDate = normalizeDateISO(e.target.value || DEFAULT_DATE);
+          const ym = state.selectedDate.slice(0, 7);
+          if (ym !== state.activeMonth) {
+            state.activeMonth = ym;
+            monthPicker.value = ym;
+          }
+          saveState();
+          safeRenderAll();
+        });
+
+        const leaveDaysSelect = document.getElementById('leave-days-select');
+        leaveDaysSelect.innerHTML = Array.from({ length: 30 }, (_, i) => `<option value="${i + 1}">${i + 1} Gün</option>`).join('');
+        leaveDaysSelect.addEventListener('change', updateLeaveRangeSummary);
+
+        const personFilter = document.getElementById('movements-person-filter');
+        personFilter.innerHTML = '<option value="ALL">Tüm Kişiler</option>' +
+          EMPLOYEES.map((emp) => `<option value="${escapeHtml(emp)}">${escapeHtml(emp)}</option>`).join('');
+        personFilter.addEventListener('change', (e) => {
+          state.movementsPerson = e.target.value;
+          renderMovements();
+        });
+
+        document.getElementById('btn-toggle-click-leave').addEventListener('click', () => {
+          state.clickLeaveMode = !state.clickLeaveMode;
+          saveState();
+          renderShiftView();
+        });
+
+        document.getElementById('roster-grid').addEventListener('click', (e) => {
+          const btn = e.target.closest('button[data-employee]');
+          if (!btn) return;
+          const emp = btn.getAttribute('data-employee');
+          if (state.clickLeaveMode) {
+            const idx = state.records.findIndex(
+              (r) => normalizeDateISO(r.date) === state.selectedDate && r.employee === emp && r.type === 'İzinli'
+            );
+            if (idx >= 0) {
+              state.records.splice(idx, 1);
+              showToast(`${emp} için ${formatDateTR(state.selectedDate)} izni kaldırıldı.`, 'info');
+            } else {
+              state.records.push({
+                id: `rec_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+                date: state.selectedDate,
+                employee: emp,
+                type: 'İzinli',
+                leaveType: 'Yıllık İzin',
+                note: 'Hızlı izin',
+                createdAt: Date.now(),
+              });
+              showToast(`${emp} için ${formatDateTR(state.selectedDate)} izin eklendi.`, 'success');
+            }
+            saveState();
+            safeRenderAll();
+            return;
+          }
+          state.selectedEmployee = emp;
+          saveState();
+          renderShiftView();
+        });
+
+        document.getElementById('btn-clear-roster-selection').addEventListener('click', () => {
+          state.selectedEmployee = null;
+          state.editingId = null;
+          state.overtimeCompany = 'EGE KİMYA';
+          saveState();
+          renderShiftView();
+        });
+
+        document.getElementById('btn-type-overtime').addEventListener('click', () => {
+          state.recordType = 'Mesai';
+          renderShiftView();
+        });
+        document.getElementById('btn-type-leave').addEventListener('click', () => {
+          state.recordType = 'İzinli';
+          renderShiftView();
+        });
+
+        document.getElementById('btn-overtime-normal').addEventListener('click', () => {
+          state.overtimeKind = 'Normal Mesai';
+          renderShiftView();
+        });
+        document.getElementById('btn-overtime-sunday').addEventListener('click', () => {
+          state.overtimeKind = 'Pazar Mesaisi';
+          renderShiftView();
+        });
+
+        document.getElementById('btn-company-ege').addEventListener('click', () => {
+          state.overtimeCompany = 'EGE KİMYA';
+          saveState();
+          renderShiftView();
+        });
+        document.getElementById('btn-company-egesil').addEventListener('click', () => {
+          state.overtimeCompany = 'EGESİL';
+          saveState();
+          renderShiftView();
+        });
+
+        document.getElementById('hours-grid').addEventListener('click', (e) => {
+          const btn = e.target.closest('button[data-hour]');
+          if (!btn) return;
+          state.selectedHours = Number(btn.getAttribute('data-hour'));
+          renderShiftView();
+        });
+
+        document.getElementById('btn-toggle-half-step').addEventListener('click', () => {
+          state.halfStepVisible = !state.halfStepVisible;
+          renderShiftView();
+        });
+        document.getElementById('btn-half-minus').addEventListener('click', () => {
+          state.selectedHours = Math.max(0.5, Number(state.selectedHours) - 0.5);
+          renderShiftView();
+        });
+        document.getElementById('btn-half-plus').addEventListener('click', () => {
+          state.selectedHours = Math.min(24, Number(state.selectedHours) + 0.5);
+          renderShiftView();
+        });
+
+        document.getElementById('btn-cancel-edit').addEventListener('click', () => {
+          state.editingId = null;
+          state.overtimeCompany = 'EGE KİMYA';
+          document.getElementById('overtime-note').value = '';
+          renderShiftView();
+        });
+
+        document.getElementById('btn-save-overtime').addEventListener('click', () => {
+          if (!state.selectedEmployee) {
+            showToast('Lütfen önce kadrodan bir personel seçin.', 'warning');
+            return;
+          }
+          const note = document.getElementById('overtime-note').value.trim();
+          const company = normalizeCompany(state.overtimeCompany);
+          const dateISO = normalizeDateISO(recordDate.value || state.selectedDate || DEFAULT_DATE);
+          state.selectedDate = dateISO;
+          state.activeMonth = dateISO.slice(0, 7);
+          monthPicker.value = state.activeMonth;
+          const hours = Math.max(0.5, parseNumberTR(state.selectedHours) || 1);
+
+          if (state.editingId) {
+            const rec = state.records.find((r) => r.id === state.editingId);
+            if (rec) {
+              rec.date = dateISO;
+              rec.employee = state.selectedEmployee;
+              rec.type = 'Mesai';
+              rec.overtimeKind = state.overtimeKind;
+              rec.company = company;
+              rec.hours = hours;
+              rec.note = note;
+              showToast(`Mesai kaydı güncellendi (${company} günlük mesai kaydına işlendi).`, 'success');
+            }
+            state.editingId = null;
+          } else {
+            state.records.push({
+              id: `rec_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+              date: dateISO,
+              employee: state.selectedEmployee,
+              type: 'Mesai',
+              overtimeKind: state.overtimeKind,
+              company,
+              hours,
+              note,
+              createdAt: Date.now(),
+            });
+            showToast(`${state.selectedEmployee} için ${formatHours(hours)} saat mesai ${company} günlük mesai kaydına işlendi.`, 'success');
+          }
+
+          document.getElementById('overtime-note').value = '';
+          syncAllDailyOvertimeRecords(state.activeMonth);
+          saveState();
+          safeRenderAll();
+        });
+
+        document.getElementById('btn-save-leave').addEventListener('click', () => {
+          if (!state.selectedEmployee) {
+            showToast('Lütfen önce kadrodan bir personel seçin.', 'warning');
+            return;
+          }
+          const days = parseInt(leaveDaysSelect.value, 10) || 1;
+          const leaveType = document.getElementById('leave-type-select').value;
+          const note = document.getElementById('leave-note').value.trim();
+          for (let i = 0; i < days; i++) {
+            state.records.push({
+              id: `rec_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
+              date: addDaysISO(state.selectedDate, i),
+              employee: state.selectedEmployee,
+              type: 'İzinli',
+              leaveType,
+              note,
+              createdAt: Date.now(),
+            });
+          }
+          document.getElementById('leave-note').value = '';
+          saveState();
+          safeRenderAll();
+          showToast(`${state.selectedEmployee} için ${days} gün izin kaydedildi.`, 'success');
+        });
+
+        document.getElementById('btn-filter-scope').addEventListener('click', () => {
+          state.movementsScope = state.movementsScope === 'MONTH' ? 'DAY' : 'MONTH';
+          renderMovements();
+        });
+
+        document.addEventListener('click', (e) => {
+          const delBtn = e.target.closest('button[data-delete-id]');
+          if (delBtn) {
+            const id = delBtn.getAttribute('data-delete-id');
+            state.records = state.records.filter((r) => r.id !== id);
+            if (state.editingId === id) state.editingId = null;
+            syncAllDailyOvertimeRecords(state.activeMonth);
+            saveState();
+            safeRenderAll();
+            showToast('Kayıt silindi; günlük mesai kayıtları güncellendi.', 'info');
+            return;
+          }
+          const editBtn = e.target.closest('button[data-edit-id]');
+          if (editBtn) {
+            const id = editBtn.getAttribute('data-edit-id');
+            const rec = state.records.find((r) => r.id === id);
+            if (!rec) return;
+            state.editingId = rec.id;
+            state.selectedEmployee = rec.employee;
+            state.selectedDate = normalizeDateISO(rec.date);
+            state.activeMonth = state.selectedDate.slice(0, 7);
+            monthPicker.value = state.activeMonth;
+            recordDate.value = state.selectedDate;
+            state.recordType = 'Mesai';
+            state.overtimeKind = rec.overtimeKind || 'Normal Mesai';
+            state.overtimeCompany = normalizeCompany(rec.company);
+            state.selectedHours = parseNumberTR(rec.hours) || 1;
+            document.getElementById('overtime-note').value = rec.note || '';
+            window.switchAppTab('shift');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+        });
+
+        document.getElementById('monthly-base-hours-input').addEventListener('change', (e) => {
+          const val = parseNumberTR(e.target.value);
+          state.baseWorkHours = val > 0 ? val : 225;
+          saveState();
+          renderPayroll();
+        });
+
+        document.getElementById('btn-recalc-all-overtime-pay').addEventListener('click', () => {
+          renderPayroll();
+          showToast('Tüm mesai ücretleri (2x) yeniden hesaplandı.', 'success');
+        });
+
+        document.getElementById('payroll-tbody').addEventListener('input', (e) => {
+          const input = e.target.closest('input[data-payroll-field]');
+          if (!input) return;
+          const emp = input.getAttribute('data-payroll-emp');
+          const field = input.getAttribute('data-payroll-field');
+          const monthPayroll = ensureMonthPayroll(state.activeMonth);
+          monthPayroll[emp][field] = parseNumberTR(input.value);
+          saveState();
+        });
+
+        document.getElementById('payroll-tbody').addEventListener('change', () => {
+          renderPayroll();
+        });
+
+        ['ege-tbody', 'egesil-tbody'].forEach((tbodyId) => {
+          document.getElementById(tbodyId).addEventListener('input', (e) => {
+            const input = e.target.closest('input[data-company-key]');
+            if (!input) return;
+            const cfg = getCompanyConfig(input.getAttribute('data-company-key'));
+            const iso = input.getAttribute('data-date');
+            const field = input.getAttribute('data-field');
+            const { rowsMap } = ensurePeriodRows(state.activeMonth, cfg.companyName);
+            if (field === 'otherNote') {
+              rowsMap[iso][field] = input.value;
+            } else if (field === 'dailyHalf') {
+              const cleaned = String(input.value || '').replace(/\s*sa$/i, '').trim();
+              if (cleaned === '') {
+                rowsMap[iso].dailyHalfManualOverride = false;
+                rowsMap[iso].dailyHalf = 0;
+              } else {
+                const parsed = parseNumberTR(cleaned);
+                rowsMap[iso].dailyHalfManualOverride = true;
+                rowsMap[iso].dailyHalf = parsed;
+              }
+            } else {
+              rowsMap[iso][field] = parseNumberTR(input.value);
+            }
+            syncDailyOvertimeRecords(cfg.companyName, state.activeMonth);
+            saveState();
+            updateCompanySummaryOnly(cfg.companyName);
+          });
+        });
+
+        document.querySelectorAll('button[data-calc-half]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const cfg = getCompanyConfig(btn.getAttribute('data-calc-half'));
+            const { dates, rowsMap } = ensurePeriodRows(state.activeMonth, cfg.companyName);
+            dates.forEach((iso) => {
+              rowsMap[iso].dailyHalfManualOverride = true;
+              rowsMap[iso].dailyHalf = Math.round(parseNumberTR(rowsMap[iso].employeeCount) * 0.5 * 100) / 100;
+            });
+            syncDailyOvertimeRecords(cfg.companyName, state.activeMonth);
+            saveState();
+            renderCompanyTab(cfg.companyName);
+            showToast(`${cfg.companyName} günlük 0,5 mesaileri hesaplandı ve kaydedildi.`, 'success');
+          });
+        });
+
+        document.querySelectorAll('button[data-save-period]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const cfg = getCompanyConfig(btn.getAttribute('data-save-period'));
+            syncDailyOvertimeRecords(cfg.companyName, state.activeMonth);
+            saveState();
+            renderCompanyTab(cfg.companyName);
+            showToast(`${cfg.companyName} tablosu ve günlük mesai kayıtları kaydedildi.`, 'success');
+          });
+        });
+
+        document.getElementById('btn-export-csv').addEventListener('click', exportCSV);
+        document.getElementById('btn-export-xls').addEventListener('click', exportXLS);
+
+        document.getElementById('btn-json-export').addEventListener('click', () => {
+          syncAllDailyOvertimeRecords(state.activeMonth);
+          downloadBlob(
+            JSON.stringify(state, null, 2),
+            `kibar-kardesler-yedek-${state.activeMonth}.json`,
+            'application/json;charset=utf-8;'
+          );
+          showToast('JSON yedeği indirildi.', 'success');
+        });
+
+        document.getElementById('json-import-file').addEventListener('change', (e) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            try {
+              state = normalizeState(JSON.parse(String(reader.result)));
+              window.__appState = state;
+              syncAllDailyOvertimeRecords(state.activeMonth);
+              saveState();
+              monthPicker.value = state.activeMonth;
+              recordDate.value = state.selectedDate;
+              safeRenderAll();
+              window.switchAppTab(state.activeTab || 'shift');
+              showToast('JSON yedeği başarıyla geri yüklendi.', 'success');
+            } catch (err) {
+              console.error(err);
+              showToast('Geçersiz JSON dosyası.', 'error');
+            }
+          };
+          reader.readAsText(file, 'utf-8');
+          e.target.value = '';
+        });
+
+        const confirmBox = document.getElementById('clear-month-confirm');
+        document.getElementById('btn-clear-month').addEventListener('click', () => {
+          confirmBox.classList.remove('hidden');
+          confirmBox.classList.add('flex');
+        });
+        document.getElementById('btn-confirm-clear-no').addEventListener('click', () => {
+          confirmBox.classList.add('hidden');
+          confirmBox.classList.remove('flex');
+        });
+        document.getElementById('btn-confirm-clear-yes').addEventListener('click', () => {
+          localStorage.removeItem(STORAGE_KEY);
+          LEGACY_KEYS.forEach((k) => localStorage.removeItem(k));
+          state = cloneDefaultState();
+          window.__appState = state;
+          monthPicker.value = state.activeMonth;
+          recordDate.value = state.selectedDate;
+          confirmBox.classList.add('hidden');
+          confirmBox.classList.remove('flex');
+          safeRenderAll();
+          window.switchAppTab('shift');
+          showToast('Tüm veriler sıfırlandı.', 'info');
+        });
+      }
+
+      document.addEventListener('DOMContentLoaded', () => {
+        try {
+          bindEvents();
+          safeRenderAll();
+          window.switchAppTab(state.activeTab || 'shift');
+        } catch (err) {
+          console.error('Başlatma hatası:', err);
+          showToast('Uygulama başlatılırken bir hata oluştu.', 'error');
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
